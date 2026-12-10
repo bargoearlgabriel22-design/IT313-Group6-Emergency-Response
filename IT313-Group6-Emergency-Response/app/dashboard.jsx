@@ -1,100 +1,96 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   SafeAreaView,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useDispatch, useSelector } from 'react-redux';
 
-// Reusable Presentation Components (Member 1)
+// Reusable Presentation Components (@bargoearlgabriel22-design)
 import EmergencyButton from '../components/EmergencyButton';
 import StatusCard from '../components/StatusCard';
 import EmergencyContact from '../components/EmergencyContact';
 import LocationCard from '../components/LocationCard';
 
+// Redux Actions (@bargoearlgabriel22-design)
+import {
+  addHotlineRequest,
+  clearHotlinesError,
+  fetchHotlinesRequest,
+  setCommunityStatus,
+} from '../redux/slices/hotlinesSlice';
+
 /**
  * ============================================================================
  * HOME / DASHBOARD SCREEN (app/dashboard.jsx)
  * ============================================================================
- * 
- * Layer: Presentation Layer & Home Dashboard (Member 1)
+ *
+ * Owner: @bargoearlgabriel22-design (Branch: feature/final-bargo-dashboard)
  * Purpose: Central command and status monitoring dashboard for community members.
- * 
- * Key Features:
- * 1. App Title / Community Greeting
- * 2. Real-time Emergency Status indicator
- * 3. Reusable Emergency Status Card
- * 4. Primary Emergency Contact preview (ICE)
- * 5. Location preview (Member 2 placeholder - no direct GPS logic)
- * 6. High-visibility SOS Action Button linking to Emergency screen
- * 7. Quick access hotlines directory
- * 
- * - State is managed locally for status toggle demonstrations.
- * - Hardware features (GPS, Camera, Sensors, Storage) are cleanly separated
- *   and reserved for Members 2, 3, and 4.
+ *
+ * Final PIT Architecture Integration:
+ *  - Redux (useSelector / useDispatch): Reads global hotlines, community status,
+ *    loading/error states, and synced primary ICE contact from Redux store.
+ *  - Redux-Saga + Service Layer: Dispatches `fetchHotlinesRequest` and
+ *    `addHotlineRequest`, handled asynchronously by `hotlinesSaga` and
+ *    `services/hotlineService.js` against Supabase.
+ *  - useEffect: Triggers initial Supabase hotlines fetch on screen mount.
+ *  - useState: Manages local UI states (category filter & Add Hotline form).
  */
 export default function DashboardScreen() {
   const router = useRouter();
+  const dispatch = useDispatch();
 
   // ----------------------------------------------------
-  // Local State Management (Member 1 UI Presentation)
+  // Global Redux State (hotlines + optional synced profile)
   // ----------------------------------------------------
-  const [currentStatus, setCurrentStatus] = useState('SAFE'); // 'SAFE' | 'STANDBY' | 'EMERGENCY'
-  const [readinessLabel, setReadinessLabel] = useState('All Systems Operational');
+  const {
+    items: hotlines,
+    communityStatus: currentStatus,
+    readinessLabel,
+    dataSource,
+    loading,
+    adding,
+    error,
+  } = useSelector((state) => state.hotlines);
+
+  const savedProfile = useSelector((state) => state.profile?.profile);
+
+  // ----------------------------------------------------
+  // Local Component State (useState)
+  // ----------------------------------------------------
   const [activeCategory, setActiveCategory] = useState('ALL');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newRole, setNewRole] = useState('');
+  const [newCategory, setNewCategory] = useState('POLICE');
 
   // ----------------------------------------------------
-  // Placeholders (Hardware features reserved for Members 2-4)
+  // Side Effect (useEffect) — Fetch Hotlines from Supabase on Mount
   // ----------------------------------------------------
-  const locationPreview = 'Location will be provided by Member 2 (GPS)';
-  const sensorPreview = 'Sensor status provided by Member 4';
+  useEffect(() => {
+    dispatch(fetchHotlinesRequest());
+  }, [dispatch]);
 
-  // Primary Emergency Contact Data (Local / Placeholder)
+  // Primary Emergency Contact (Uses Supabase-synced Profile if loaded, else Midterm default)
   const primaryContact = {
-    name: 'Juan Dela Cruz (Primary ICE)',
-    phone: '0917-123-4567',
-    relationship: 'Parent / Guardian',
+    name: savedProfile?.contact_name || 'Juan Dela Cruz (Primary ICE)',
+    phone: savedProfile?.contact_phone || '0917-123-4567',
+    relationship: savedProfile?.relationship || 'Parent / Guardian',
     availability: 'Primary Emergency Contact',
     icon: '👤',
   };
 
-  // Hotline Directory Data
-  const hotlines = [
-    {
-      id: '1',
-      name: 'National Emergency Dispatch',
-      category: 'POLICE',
-      role: 'National Police & Rescue',
-      phone: '911',
-      availability: '24/7 Priority Hotline',
-      icon: '🚨',
-    },
-    {
-      id: '2',
-      name: 'Barangay Health & Rescue Hub',
-      category: 'MEDICAL',
-      role: 'Medical & Disaster Unit',
-      phone: '(032) 231-1234',
-      availability: 'Local Station',
-      icon: '🚑',
-    },
-    {
-      id: '3',
-      name: 'Bureau of Fire Protection (BFP)',
-      category: 'FIRE',
-      role: 'Fire & Rescue Squad',
-      phone: '(032) 254-7890',
-      availability: '24/7 Active Duty',
-      icon: '🚒',
-    },
-  ];
-
-  // Filter hotlines
+  // Filter hotlines by local `activeCategory` state
   const filteredHotlines = hotlines.filter((item) => {
     if (activeCategory === 'ALL') return true;
     return item.category === activeCategory;
@@ -113,18 +109,36 @@ export default function DashboardScreen() {
 
   const handleStatusToggle = () => {
     if (currentStatus === 'SAFE') {
-      setCurrentStatus('STANDBY');
-      setReadinessLabel('Heightened Alert / Standby Mode');
+      dispatch(setCommunityStatus('STANDBY'));
       Alert.alert('Status Updated', 'Community readiness set to STANDBY.');
     } else if (currentStatus === 'STANDBY') {
-      setCurrentStatus('EMERGENCY');
-      setReadinessLabel('Active Emergency Mode Triggered');
+      dispatch(setCommunityStatus('EMERGENCY'));
       Alert.alert('Emergency Mode', 'Status switched to ACTIVE EMERGENCY.');
     } else {
-      setCurrentStatus('SAFE');
-      setReadinessLabel('All Systems Operational');
+      dispatch(setCommunityStatus('SAFE'));
       Alert.alert('Status Reset', 'Status returned to SAFE.');
     }
+  };
+
+  const handleAddHotlineSubmit = () => {
+    if (!newName.trim() || !newPhone.trim()) {
+      Alert.alert('Missing Fields', 'Please enter both a hotline name and phone number.');
+      return;
+    }
+
+    dispatch(
+      addHotlineRequest({
+        name: newName,
+        phone: newPhone,
+        role: newRole || 'Community Response Unit',
+        category: newCategory,
+      })
+    );
+
+    setNewName('');
+    setNewPhone('');
+    setNewRole('');
+    setShowAddForm(false);
   };
 
   const handleCallAction = (name, phone) => {
@@ -222,9 +236,104 @@ export default function DashboardScreen() {
           <LocationCard />
         </View>
 
-        {/* Quick Access Hotlines Directory */}
+        {/* Quick Access Hotlines Directory (Redux + Saga + Supabase) */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Emergency Hotlines</Text>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionTitleGroup}>
+              <Text style={styles.sectionTitle}>Quick Emergency Hotlines</Text>
+              <Text style={styles.sourceBadge}>
+                {dataSource === 'supabase' ? '☁️ Supabase' : '📦 Default'}
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.refreshBtn}
+                onPress={() => dispatch(fetchHotlinesRequest())}
+                disabled={loading}
+              >
+                <Text style={styles.refreshBtnText}>↻ Sync</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.addToggleBtn}
+                onPress={() => setShowAddForm((prev) => !prev)}
+              >
+                <Text style={styles.addToggleBtnText}>
+                  {showAddForm ? '✕ Close' : '+ Add'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Error Banner */}
+          {error ? (
+            <TouchableOpacity
+              style={styles.errorBanner}
+              onPress={() => dispatch(clearHotlinesError())}
+            >
+              <Text style={styles.errorText}>⚠️ {error} (Tap to dismiss)</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {/* Collapsible Add Hotline Form (Local useState -> Redux-Saga -> Supabase) */}
+          {showAddForm ? (
+            <View style={styles.addFormCard}>
+              <Text style={styles.addFormTitle}>Add Emergency Hotline to Supabase</Text>
+              <TextInput
+                style={styles.formInput}
+                placeholder="Hotline Name (e.g., Red Cross Cebu)"
+                placeholderTextColor="#94A3B8"
+                value={newName}
+                onChangeText={setNewName}
+              />
+              <TextInput
+                style={styles.formInput}
+                placeholder="Phone Number (e.g., 143 or 0917-000-0000)"
+                placeholderTextColor="#94A3B8"
+                keyboardType="phone-pad"
+                value={newPhone}
+                onChangeText={setNewPhone}
+              />
+              <TextInput
+                style={styles.formInput}
+                placeholder="Role / Description (Optional)"
+                placeholderTextColor="#94A3B8"
+                value={newRole}
+                onChangeText={setNewRole}
+              />
+              <View style={styles.categoryPickerRow}>
+                {['MEDICAL', 'FIRE', 'POLICE'].map((cat) => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[
+                      styles.categoryChip,
+                      newCategory === cat && styles.categoryChipActive,
+                    ]}
+                    onPress={() => setNewCategory(cat)}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        newCategory === cat && styles.categoryChipTextActive,
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TouchableOpacity
+                style={[styles.submitHotlineBtn, adding && styles.submitDisabled]}
+                onPress={handleAddHotlineSubmit}
+                disabled={adding}
+              >
+                {adding ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitHotlineBtnText}>💾 Save Hotline to Supabase</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           {/* Filter Row */}
           <View style={styles.filterRow}>
@@ -249,18 +358,29 @@ export default function DashboardScreen() {
             ))}
           </View>
 
-          {filteredHotlines.map((contact) => (
-            <EmergencyContact
-              key={contact.id}
-              name={contact.name}
-              relationship={contact.role}
-              phone={contact.phone}
-              availability={contact.availability}
-              icon={contact.icon}
-              onCall={() => handleCallAction(contact.name, contact.phone)}
-              onMessage={() => handleAlertAction(contact.name)}
-            />
-          ))}
+          {loading && hotlines.length === 0 ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="small" color="#DC2626" />
+              <Text style={styles.loadingText}>Loading hotlines from Supabase...</Text>
+            </View>
+          ) : filteredHotlines.length === 0 ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>No hotlines found for {activeCategory}.</Text>
+            </View>
+          ) : (
+            filteredHotlines.map((contact) => (
+              <EmergencyContact
+                key={String(contact.id)}
+                name={contact.name}
+                relationship={contact.role}
+                phone={contact.phone}
+                availability={contact.availability}
+                icon={contact.icon || '🚨'}
+                onCall={() => handleCallAction(contact.name, contact.phone)}
+                onMessage={() => handleAlertAction(contact.name)}
+              />
+            ))
+          )}
         </View>
 
         {/* Quick Nav to Emergency Card */}
@@ -337,6 +457,17 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 14,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   sectionTitle: {
     fontSize: 13,
     fontWeight: '700',
@@ -344,6 +475,118 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 6,
+  },
+  sourceBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#0369A1',
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    marginBottom: 6,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 6,
+  },
+  refreshBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  refreshBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  addToggleBtn: {
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  addToggleBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 8,
+    padding: 8,
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 11,
+    color: '#B91C1C',
+    fontWeight: '600',
+  },
+  addFormCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  addFormTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+  },
+  formInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#0F172A',
+    marginBottom: 8,
+  },
+  categoryPickerRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 10,
+  },
+  categoryChip: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  categoryChipActive: {
+    backgroundColor: '#DC2626',
+  },
+  categoryChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  categoryChipTextActive: {
+    color: '#FFFFFF',
+  },
+  submitHotlineBtn: {
+    backgroundColor: '#16A34A',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  submitDisabled: {
+    opacity: 0.6,
+  },
+  submitHotlineBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
   filterRow: {
     flexDirection: 'row',
@@ -366,6 +609,31 @@ const styles = StyleSheet.create({
   },
   activeFilterTabText: {
     color: '#FFFFFF',
+  },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+  },
+  loadingText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  emptyBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  emptyText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
   },
   quickAccessCard: {
     backgroundColor: '#0F172A',
