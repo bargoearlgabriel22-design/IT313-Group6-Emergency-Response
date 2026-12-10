@@ -27,6 +27,13 @@
       "expo-router",
       "expo-asset",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "8dbf6285-e3a9-4c71-bc72-2196e10cea40"
+      }
+    },
+    "owner": "earlbargo"
   }
 }
