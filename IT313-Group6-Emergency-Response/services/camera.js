@@ -114,7 +114,7 @@ export async function capturePhoto(customOptions = {}) {
     const options = {
       mediaTypes: ['images'],
       allowsEditing: true,
-      quality: 0.85,
+      quality: 0.5,
       ...customOptions,
     };
 
@@ -176,7 +176,7 @@ export async function pickImageFromLibrary(customOptions = {}) {
     const options = {
       mediaTypes: ['images'],
       allowsEditing: true,
-      quality: 0.85,
+      quality: 0.5,
       ...customOptions,
     };
 

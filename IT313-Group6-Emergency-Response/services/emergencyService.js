@@ -12,6 +12,45 @@
 import supabase from './supabaseClient';
 
 const TABLE_NAME = 'emergency_reports';
+const MAX_INLINE_PHOTO_BYTES = 2_500_000;
+
+/**
+ * Converts a local mobile photo URI (`file://` or `content://`) into a
+ * base64 data URL so the image is stored in Supabase and renders reliably
+ * on any phone or browser in Incident History.
+ */
+async function preparePhotoForSupabase(uri) {
+  if (!uri || typeof uri !== 'string') return null;
+
+  if (
+    uri.startsWith('data:image/') ||
+    uri.startsWith('http://') ||
+    uri.startsWith('https://')
+  ) {
+    return uri;
+  }
+
+  try {
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    if (blob && blob.size > MAX_INLINE_PHOTO_BYTES) {
+      return uri;
+    }
+
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : uri);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+
+    return dataUrl || uri;
+  } catch (err) {
+    console.warn('[emergencyService] Photo base64 conversion fallback:', err);
+    return uri;
+  }
+}
 
 /**
  * Fetch all emergency reports ordered by created_at descending.
@@ -36,11 +75,13 @@ export async function fetchEmergencyReports() {
  * @returns {Promise<object>} Inserted row
  */
 export async function createEmergencyReport(payload) {
+  const preparedPhotoUri = await preparePhotoForSupabase(payload?.photo_uri ?? null);
+
   const newReport = {
     category: payload?.category || 'MEDICAL',
     severity: payload?.severity || 'CRITICAL',
     notes: payload?.notes || null,
-    photo_uri: payload?.photo_uri ?? null,
+    photo_uri: preparedPhotoUri,
     latitude: payload?.latitude ?? null,
     longitude: payload?.longitude ?? null,
     status: 'ACTIVE',

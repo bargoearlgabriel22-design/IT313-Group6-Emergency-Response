@@ -43,7 +43,12 @@ import {
   clearEmergencyInformation,
   getEmergencyInformation,
   saveEmergencyInformation,
+  saveEvidenceImage,
 } from '../services/storage';                                // MEMBER 4 - STORAGE
+import {
+  capturePhoto,
+  pickImageFromLibrary,
+} from '../services/camera';                                 // MEMBER 3 - CAMERA
 
 /**
  * ============================================================================
@@ -112,6 +117,31 @@ export default function EmergencyScreen() {
         photo_uri: photoUri || null,
       })
     );
+
+    Alert.alert(
+      '🚨 Sending Emergency Report',
+      `Category: ${selectedCategory}\nSeverity: ${severityLevel}\nPhoto Evidence: ${photoUri ? 'Attached ✓' : 'None'}\n\nSaving report to Supabase Incident History...`
+    );
+  };
+
+  const handleQuickCapturePhoto = async () => {
+    const result = await capturePhoto();
+    if (result?.success && result?.uri) {
+      const saved = await saveEvidenceImage(result.uri, `${selectedCategory} Emergency`);
+      setPhotoUri(saved?.evidence?.permanentUri || result.uri);
+    } else if (result?.error && !result?.canceled) {
+      Alert.alert('Camera', result.error);
+    }
+  };
+
+  const handleQuickPickPhoto = async () => {
+    const result = await pickImageFromLibrary();
+    if (result?.success && result?.uri) {
+      const saved = await saveEvidenceImage(result.uri, `${selectedCategory} Emergency`);
+      setPhotoUri(saved?.evidence?.permanentUri || result.uri);
+    } else if (result?.error && !result?.canceled) {
+      Alert.alert('Gallery', result.error);
+    }
   };
 
   const handleDeactivateSOS = () => {
@@ -403,37 +433,94 @@ export default function EmergencyScreen() {
 
         {/* Primary Broadcast / Cancel SOS Button */}
         <View style={styles.actionSection}>
+          {/* Quick Photo Evidence Attachment Bar before Sending Emergency */}
+          <View style={styles.quickPhotoBar}>
+            <View style={styles.quickPhotoHeader}>
+              <Text style={styles.quickPhotoTitle}>
+                {photoUri ? '📷 Photo Evidence Ready to Send' : '📷 Add Photo Before Sending (Optional)'}
+              </Text>
+              {photoUri ? (
+                <TouchableOpacity
+                  style={styles.quickPhotoRemoveBtn}
+                  onPress={() => setPhotoUri(null)}
+                >
+                  <Text style={styles.quickPhotoRemoveText}>✕ Remove</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {photoUri ? (
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.quickPhotoThumb}
+                resizeMode="cover"
+              />
+            ) : null}
+
+            <View style={styles.quickPhotoBtnRow}>
+              <TouchableOpacity
+                style={styles.quickPhotoActionBtn}
+                onPress={handleQuickCapturePhoto}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.quickPhotoActionText}>📸 Take Photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickPhotoActionBtn}
+                onPress={handleQuickPickPhoto}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.quickPhotoActionText}>🖼️ Choose Gallery</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           {submitting ? (
             <View style={styles.submittingRow}>
               <ActivityIndicator size="small" color="#DC2626" />
               <Text style={styles.submittingText}>
                 {isAlertActive
-                  ? 'Resolving active SOS in Supabase...'
-                  : 'Broadcasting SOS to Supabase...'}
+                  ? 'Updating SOS status in Supabase...'
+                  : 'Sending emergency report to Supabase...'}
               </Text>
             </View>
           ) : null}
-          {!isAlertActive ? (
-            <EmergencyButton
-              title={submitting ? 'BROADCASTING SOS...' : `BROADCAST ${selectedCategory} SOS`}
-              subtitle="Signal responders with current telemetry payload"
-              variant="sos"
-              icon="🚨"
-              size="large"
-              disabled={submitting}
-              onPress={handleBroadcastSOS}
-            />
-          ) : (
-            <EmergencyButton
-              title={submitting ? 'CANCELLING SOS...' : 'CANCEL ACTIVE SOS SIGNAL'}
-              subtitle="Deactivate broadcast when situation is secured"
-              variant="secondary"
-              icon="🛑"
-              size="large"
-              disabled={submitting}
-              onPress={handleDeactivateSOS}
-            />
-          )}
+
+          {/* Always-Available Send Emergency Button */}
+          <EmergencyButton
+            title={
+              submitting
+                ? 'SENDING EMERGENCY...'
+                : photoUri
+                ? `SEND ${selectedCategory} EMERGENCY (WITH PHOTO)`
+                : `SEND ${selectedCategory} EMERGENCY / SOS`
+            }
+            subtitle={
+              photoUri
+                ? 'Includes attached photo evidence & logs to Supabase History'
+                : 'Signal responders & log emergency report to Supabase'
+            }
+            variant="sos"
+            icon="🚨"
+            size="large"
+            disabled={submitting}
+            onPress={handleBroadcastSOS}
+          />
+
+          {/* Cancel Active SOS Button (shown when an SOS is active) */}
+          {isAlertActive ? (
+            <View style={styles.cancelSosSpacer}>
+              <EmergencyButton
+                title={submitting ? 'CANCELLING SOS...' : 'CANCEL ACTIVE SOS SIGNAL'}
+                subtitle="Mark active emergency as RESOLVED in Supabase"
+                variant="secondary"
+                icon="🛑"
+                size="medium"
+                disabled={submitting}
+                onPress={handleDeactivateSOS}
+              />
+            </View>
+          ) : null}
         </View>
 
         {/* ============================================================ */}
@@ -493,6 +580,29 @@ export default function EmergencyScreen() {
             subtitle="Capture incident scene for emergency responders"
             allowLibrary={true}
           />
+
+          {/* Quick Send Emergency Button right below Photo Evidence */}
+          <View style={styles.sendBelowPhotoWrap}>
+            <EmergencyButton
+              title={
+                submitting
+                  ? 'SENDING TO SUPABASE...'
+                  : photoUri
+                  ? `📤 SEND ${selectedCategory} EMERGENCY WITH PHOTO`
+                  : `📤 SEND ${selectedCategory} EMERGENCY REPORT`
+              }
+              subtitle={
+                photoUri
+                  ? 'Photo attached ✓ — Tap to send directly to Supabase History'
+                  : 'Tap to send emergency report to Supabase Incident History'
+              }
+              variant="sos"
+              icon="🚨"
+              size="medium"
+              disabled={submitting}
+              onPress={handleBroadcastSOS}
+            />
+          </View>
         </View>
 
         {/* ============================================================ */}
@@ -752,6 +862,67 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#DC2626',
+  },
+  quickPhotoBar: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  quickPhotoHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  quickPhotoTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  quickPhotoRemoveBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  quickPhotoRemoveText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  quickPhotoThumb: {
+    width: '100%',
+    height: 150,
+    borderRadius: 8,
+    marginBottom: 8,
+    backgroundColor: '#E2E8F0',
+  },
+  quickPhotoBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  quickPhotoActionBtn: {
+    flex: 1,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  quickPhotoActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  cancelSosSpacer: {
+    marginTop: 10,
+  },
+  sendBelowPhotoWrap: {
+    marginTop: 10,
   },
   section: {
     marginBottom: 16,

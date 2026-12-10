@@ -20,6 +20,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -108,6 +110,8 @@ export default function IncidentHistoryCard({
   const error = emergencyState?.error || null;
 
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'RESOLVED'
+  const [previewPhotoUri, setPreviewPhotoUri] = useState(null);
+  const [brokenImages, setBrokenImages] = useState({});
 
   // Trigger optional refresh callback on mount
   useEffect(() => {
@@ -354,6 +358,42 @@ export default function IncidentHistoryCard({
                   </Text>
                 ) : null}
 
+                {/* Attached Photo Evidence Preview (Supabase photo_uri) */}
+                {report?.photo_uri ? (
+                  <View style={styles.evidenceContainer}>
+                    <View style={styles.evidenceHeader}>
+                      <Text style={styles.evidenceLabel}>📷 Photo Evidence</Text>
+                      {!brokenImages[String(reportId)] ? (
+                        <Text style={styles.evidenceHint}>Tap to enlarge</Text>
+                      ) : null}
+                    </View>
+                    {brokenImages[String(reportId)] ? (
+                      <View style={styles.evidenceFallback}>
+                        <Text style={styles.evidenceFallbackText}>
+                          ⚠️ Photo stored on another device (local file path)
+                        </Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => setPreviewPhotoUri(report.photo_uri)}
+                      >
+                        <Image
+                          source={{ uri: report.photo_uri }}
+                          style={styles.evidenceImage}
+                          resizeMode="cover"
+                          onError={() =>
+                            setBrokenImages((prev) => ({
+                              ...prev,
+                              [String(reportId)]: true,
+                            }))
+                          }
+                        />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : null}
+
                 {/* Action Buttons */}
                 <View style={styles.actionRow}>
                   {!isResolved ? (
@@ -389,6 +429,36 @@ export default function IncidentHistoryCard({
           })}
         </View>
       ) : null}
+
+      {/* Fullscreen Photo Preview Modal */}
+      <Modal
+        visible={Boolean(previewPhotoUri)}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setPreviewPhotoUri(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>📷 Incident Photo Evidence</Text>
+              <TouchableOpacity
+                style={styles.modalCloseBtn}
+                onPress={() => setPreviewPhotoUri(null)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.modalCloseText}>✕ Close</Text>
+              </TouchableOpacity>
+            </View>
+            {previewPhotoUri ? (
+              <Image
+                source={{ uri: previewPhotoUri }}
+                style={styles.modalImage}
+                resizeMode="contain"
+              />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -673,5 +743,90 @@ const styles = StyleSheet.create({
     color: '#DC2626',
     fontSize: 12,
     fontWeight: '700',
+  },
+  evidenceContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  evidenceHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  evidenceLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  evidenceHint: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#2563EB',
+  },
+  evidenceImage: {
+    width: '100%',
+    height: 170,
+    borderRadius: 8,
+    backgroundColor: '#E2E8F0',
+  },
+  evidenceFallback: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 8,
+    padding: 10,
+    alignItems: 'center',
+  },
+  evidenceFallbackText: {
+    fontSize: 11,
+    color: '#991B1B',
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 480,
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  modalTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  modalCloseBtn: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  modalCloseText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  modalImage: {
+    width: '100%',
+    height: 380,
+    borderRadius: 10,
+    backgroundColor: '#1E293B',
   },
 });
