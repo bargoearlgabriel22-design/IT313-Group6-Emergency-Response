@@ -47,7 +47,6 @@ import {
  * 5. Sensor Information (Member 4 Integration Area)
  * 6. Saved Emergency Information (Member 4 Storage Integration Area)
  * 
- * Oral Defense Explanation:
  * - Member 1 owns the presentation layout, UI state, and integration containers.
  * - Hardware APIs and specific services (GPS, Camera, Sensors, AsyncStorage)
  *   are decoupled into standalone components and services owned by Members 2–4.

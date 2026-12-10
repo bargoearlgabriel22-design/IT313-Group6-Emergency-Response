@@ -34,7 +34,6 @@ import LocationCard from '../components/LocationCard';
  * 6. High-visibility SOS Action Button linking to Emergency screen
  * 7. Quick access hotlines directory
  * 
- * Oral Defense Explanation:
  * - State is managed locally for status toggle demonstrations.
  * - Hardware features (GPS, Camera, Sensors, Storage) are cleanly separated
  *   and reserved for Members 2, 3, and 4.

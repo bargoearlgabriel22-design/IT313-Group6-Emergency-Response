@@ -1,28 +1,3 @@
-/**
- * ============================================================================
- * MEMBER 2 - LOCATION CARD COMPONENT (components/LocationCard.jsx)
- * ============================================================================
- * 
- * Project: Community Emergency Response Assistant (IT313)
- * Owner: Member 2 (GPS / Location + Location Permission Handling)
- * Architecture Layer: Presentation Component Layer
- * 
- * Flow:
- * LocationCard (UI) -> services/location.js -> expo-location -> Device GPS
- * 
- * Oral Defense Explanation:
- * - This reusable card presents GPS telemetry to the user.
- * - Receives at least TWO props: `latitude` and `longitude`.
- * - Also supports optional props: `loading`, `errorMessage`, `onLocationUpdate`.
- * - If coordinates are passed as props, it displays them directly.
- * - If coordinates are not yet available, user can tap "Get Current Location"
- *   to trigger `getCurrentLocation()` in `services/location.js`.
- * - Clearly handles and displays 3 critical state messages:
- *     1. Location is loading (ActivityIndicator + "Location is loading...")
- *     2. Permission is denied ("Location permission was denied...")
- *     3. Location cannot be obtained ("Location cannot be obtained...")
- */
-
 import React, { useState, useEffect } from 'react';
 import {
   ActivityIndicator,

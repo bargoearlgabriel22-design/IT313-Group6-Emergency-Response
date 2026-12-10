@@ -30,7 +30,6 @@ import StatusCard from '../components/StatusCard';
  * 4. Interactive Edit/Save state for oral defense demonstration
  * 5. Reusable UI components (EmergencyButton, EmergencyContact, StatusCard)
  * 
- * Oral Defense Explanation:
  * - Data is held in local React state for demonstration.
  * - No complex backend authentication or cloud databases are used.
  * - Member 4 will later integrate persistent storage via services/storage.js.

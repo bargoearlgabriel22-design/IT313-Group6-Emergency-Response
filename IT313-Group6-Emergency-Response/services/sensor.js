@@ -14,7 +14,6 @@
  * Flow:
  * SensorDisplay (UI) -> services/sensor.js -> Expo Sensors API -> Device Hardware
  * 
- * Oral Defense Points:
  * 1. Uses the Expo Accelerometer sensor to capture 3D acceleration (X, Y, Z).
  * 2. Calculates overall G-force magnitude to detect sudden falls or impacts.
  * 3. Handles hardware availability gracefully (e.g. web, simulator, or unsupported devices).
@@ -22,7 +21,6 @@
  */
 
 // Direct subpath import avoids expo-sensors/index.js loading Pedometer,
-// which crashes the Metro web bundler in Expo 52 (ExponentPedometer native module).
 // expo-sensors/build/Accelerometer works correctly on mobile and web.
 import Accelerometer from 'expo-sensors/build/Accelerometer';
 

@@ -16,7 +16,6 @@ import { Tabs } from 'expo-router';
  * 2. 🚨 Emergency (/emergency)
  * 3. 👤 Profile (/profile)
  * 
- * Oral Defense Explanation:
  * - Expo Router file-based routing utilizes Tabs layout.
  * - Screen options define consistent styling, active/inactive color indicators,
  *   and hidden helper routes (index redirect).
