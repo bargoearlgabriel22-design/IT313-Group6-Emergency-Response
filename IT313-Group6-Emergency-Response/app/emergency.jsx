@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   clearEmergencyError,
   createEmergencyReportRequest,
+  deleteEmergencyReportRequest,
   fetchEmergencyReportsRequest,
   resolveEmergencyReportRequest,
 } from '../redux/slices/emergencySlice';
@@ -37,6 +38,7 @@ import EmergencyContact from '../components/EmergencyContact';
 import LocationCard from '../components/LocationCard';    // MEMBER 2 - LOCATION
 import EvidenceCard from '../components/EvidenceCard';    // MEMBER 3 - CAMERA / PHOTO EVIDENCE
 import SensorDisplay from '../components/SensorDisplay';     // MEMBER 4 - SENSOR
+import IncidentHistoryCard from '../components/IncidentHistoryCard'; // MEMBER 4 - CLOUD HISTORY
 import {
   clearEmergencyInformation,
   getEmergencyInformation,
@@ -134,6 +136,25 @@ export default function EmergencyScreen() {
   const handleCallDispatcher = (contactName, phone) => {
     Alert.alert('Emergency Call', `Initiating call to ${contactName} (${phone}).`);
   };
+
+  // Memoized callbacks for IncidentHistoryCard (prevents unnecessary re-fetch loops)
+  const handleRefreshHistory = useCallback(() => {
+    dispatch(fetchEmergencyReportsRequest());
+  }, [dispatch]);
+
+  const handleResolveHistory = useCallback(
+    (id) => {
+      dispatch(resolveEmergencyReportRequest(id));
+    },
+    [dispatch]
+  );
+
+  const handleDeleteHistory = useCallback(
+    (id) => {
+      dispatch(deleteEmergencyReportRequest(id));
+    },
+    [dispatch]
+  );
 
   // ----------------------------------------------------
   // Member 3 - Camera & Photo Evidence State
@@ -574,6 +595,20 @@ export default function EmergencyScreen() {
               </TouchableOpacity>
             </View>
           </View>
+        </View>
+
+        {/* ============================================================ */}
+        {/* SECTION 7: CLOUD INCIDENT HISTORY (SUPABASE + REDUX)         */}
+        {/* // MEMBER 4 - INCIDENT HISTORY CARD INTEGRATION              */}
+        {/* ============================================================ */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>7. Cloud Incident History</Text>
+          <IncidentHistoryCard
+            title="Supabase Incident History"
+            onRefresh={handleRefreshHistory}
+            onResolve={handleResolveHistory}
+            onDelete={handleDeleteHistory}
+          />
         </View>
 
         {/* Safety Instructions Card */}

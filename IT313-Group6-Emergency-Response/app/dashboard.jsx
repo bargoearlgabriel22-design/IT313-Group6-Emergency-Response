@@ -14,19 +14,21 @@ import {
 import { useRouter } from 'expo-router';
 import { useDispatch, useSelector } from 'react-redux';
 
-// Reusable Presentation Components (@bargoearlgabriel22-design)
+// Reusable Presentation Components (@bargoearlgabriel22-design & @caballeroxyradnash03-coder)
 import EmergencyButton from '../components/EmergencyButton';
 import StatusCard from '../components/StatusCard';
 import EmergencyContact from '../components/EmergencyContact';
 import LocationCard from '../components/LocationCard';
+import SupabaseStatusBadge from '../components/SupabaseStatusBadge';
 
-// Redux Actions (@bargoearlgabriel22-design)
+// Redux Actions (@bargoearlgabriel22-design & @jeroldsantua00)
 import {
   addHotlineRequest,
   clearHotlinesError,
   fetchHotlinesRequest,
   setCommunityStatus,
 } from '../redux/slices/hotlinesSlice';
+import { fetchProfileRequest } from '../redux/slices/profileSlice';
 
 /**
  * ============================================================================
@@ -75,10 +77,11 @@ export default function DashboardScreen() {
   const [newCategory, setNewCategory] = useState('POLICE');
 
   // ----------------------------------------------------
-  // Side Effect (useEffect) — Fetch Hotlines from Supabase on Mount
+  // Side Effect (useEffect) — Fetch Hotlines & Profile from Supabase on Mount
   // ----------------------------------------------------
   useEffect(() => {
     dispatch(fetchHotlinesRequest());
+    dispatch(fetchProfileRequest());
   }, [dispatch]);
 
   // Primary Emergency Contact (Uses Supabase-synced Profile if loaded, else Midterm default)
@@ -183,6 +186,9 @@ export default function DashboardScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Live Supabase Connection Health Badge (@caballeroxyradnash03-coder) */}
+        <SupabaseStatusBadge style={styles.supabaseBadge} />
 
         {/* Primary High-Priority SOS Action Button */}
         <View style={styles.sosSection}>
@@ -453,6 +459,9 @@ const styles = StyleSheet.create({
   },
   sosSection: {
     marginBottom: 16,
+  },
+  supabaseBadge: {
+    marginBottom: 12,
   },
   section: {
     marginBottom: 14,
