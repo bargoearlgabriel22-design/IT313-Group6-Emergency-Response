@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   SafeAreaView,
   ScrollView,
@@ -7,36 +8,40 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
 
 // Reusable Presentation Components (Member 1)
 import EmergencyButton from '../components/EmergencyButton';
 import EmergencyContact from '../components/EmergencyContact';
 import StatusCard from '../components/StatusCard';
 
+// Redux Profile Actions
+import {
+  clearProfileError,
+  fetchProfileRequest,
+  saveProfileRequest,
+} from '../redux/slices/profileSlice';
+
 /**
  * ============================================================================
  * PROFILE SCREEN (app/profile.jsx)
  * ============================================================================
- * 
- * Layer: Presentation Layer & Profile UI (Member 1)
- * Purpose: Displays user identity and primary In Case of Emergency (ICE) details.
- * 
- * Key Features:
- * 1. User Name & Identity Header
- * 2. User Basic Information (Course, Student ID, Contact, Blood Type)
- * 3. Emergency Contact Information (ICE Contact Name, Phone, Relationship)
- * 4. Interactive Edit/Save state for oral defense demonstration
- * 5. Reusable UI components (EmergencyButton, EmergencyContact, StatusCard)
- * 
- * - Data is held in local React state for demonstration.
- * - No complex backend authentication or cloud databases are used.
- * - Member 4 will later integrate persistent storage via services/storage.js.
+ *
+ * Layer: Presentation & State Integration Layer (@jeroldsantua00)
+ * Purpose: Displays user identity and primary In Case of Emergency (ICE) details,
+ *          backed by Redux, Redux-Saga, and Supabase persistence.
  */
 export default function ProfileScreen() {
+  const dispatch = useDispatch();
+  const { profile, loading, saving, error, lastSavedAt } = useSelector(
+    (state) => state.profile
+  );
+
   // ----------------------------------------------------
-  // Local State Management (Member 1 UI Presentation)
+  // Local Controlled Form State
   // ----------------------------------------------------
   const [isEditing, setIsEditing] = useState(false);
 
@@ -54,19 +59,97 @@ export default function ProfileScreen() {
   const [relationship, setRelationship] = useState('Parent / Guardian');
 
   // ----------------------------------------------------
+  // Effect #1: Fetch profile from Supabase on mount
+  // ----------------------------------------------------
+  useEffect(() => {
+    dispatch(fetchProfileRequest());
+  }, [dispatch]);
+
+  // ----------------------------------------------------
+  // Effect #2: Populate controlled form fields when Supabase data loads
+  // ----------------------------------------------------
+  useEffect(() => {
+    if (profile) {
+      setName(profile.name ?? 'Juan Dela Cruz');
+      setStudentId(profile.student_id ?? '2023-01234');
+      setCourse(profile.course ?? 'BS Information Technology');
+      setYearLevel(profile.year_level ?? '3rd Year');
+      setBloodType(profile.blood_type ?? 'O+');
+      setHomeAddress(profile.home_address ?? 'Sector 4, Barangay Central');
+      setContactName(profile.contact_name ?? 'Maria Dela Cruz');
+      setContactPhone(profile.contact_phone ?? '0917-123-4567');
+      setRelationship(profile.relationship ?? 'Parent / Guardian');
+    }
+  }, [profile]);
+
+  // ----------------------------------------------------
   // UI Event Handlers
   // ----------------------------------------------------
   const handleToggleEdit = () => {
     if (isEditing) {
+      const formData = {
+        name: name.trim(),
+        student_id: studentId.trim(),
+        course: course.trim(),
+        year_level: yearLevel.trim(),
+        blood_type: bloodType.trim(),
+        home_address: homeAddress.trim(),
+        contact_name: contactName.trim(),
+        contact_phone: contactPhone.trim(),
+        relationship: relationship.trim(),
+      };
+      dispatch(saveProfileRequest(formData));
       setIsEditing(false);
-      Alert.alert(
-        'Profile Saved',
-        'Profile details successfully updated in session state.\n(Persistent storage handled by Member 4 in services/storage.js).'
-      );
     } else {
+      if (error) {
+        dispatch(clearProfileError());
+      }
       setIsEditing(true);
     }
   };
+
+  const getSyncStatusProps = () => {
+    if (loading) {
+      return {
+        statusType: 'info',
+        value: 'Loading profile from Supabase...',
+        badge: 'LOADING',
+        description: 'Fetching saved identity and ICE contact details.',
+      };
+    }
+    if (saving) {
+      return {
+        statusType: 'warning',
+        value: 'Saving changes to Supabase...',
+        badge: 'SAVING',
+        description: 'Persisting updated profile and ICE information.',
+      };
+    }
+    if (error) {
+      return {
+        statusType: 'danger',
+        value: 'Supabase Sync Error',
+        badge: 'ERROR',
+        description: error,
+      };
+    }
+    if (lastSavedAt) {
+      return {
+        statusType: 'safe',
+        value: 'Synced to Supabase',
+        badge: 'SYNCED',
+        description: `Last saved: ${new Date(lastSavedAt).toLocaleString()}`,
+      };
+    }
+    return {
+      statusType: 'info',
+      value: 'Ready to Sync',
+      badge: 'LOCAL',
+      description: 'Edit and save to persist your profile to Supabase.',
+    };
+  };
+
+  const syncStatus = getSyncStatusProps();
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -82,6 +165,45 @@ export default function ProfileScreen() {
             Personal identity and emergency contact registry
           </Text>
         </View>
+
+        {/* Supabase Sync Status Banner */}
+        <StatusCard
+          title="Profile Cloud Sync"
+          value={syncStatus.value}
+          statusType={syncStatus.statusType}
+          icon={error ? '⚠️' : loading || saving ? '⏳' : '☁️'}
+          badge={syncStatus.badge}
+          description={syncStatus.description}
+        />
+
+        {(loading || saving) && (
+          <View style={styles.spinnerRow}>
+            <ActivityIndicator size="small" color="#2563EB" />
+            <Text style={styles.spinnerText}>
+              {saving ? 'Saving profile to Supabase...' : 'Loading profile from Supabase...'}
+            </Text>
+          </View>
+        )}
+
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{error}</Text>
+            <View style={styles.errorActions}>
+              <TouchableOpacity
+                onPress={() => dispatch(fetchProfileRequest())}
+                style={styles.errorActionBtn}
+              >
+                <Text style={styles.errorActionText}>Retry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => dispatch(clearProfileError())}
+                style={styles.errorDismissBtn}
+              >
+                <Text style={styles.errorDismissText}>Dismiss</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
 
         {/* User Avatar Summary Card */}
         <View style={styles.avatarCard}>
@@ -284,26 +406,34 @@ export default function ProfileScreen() {
         {/* Edit / Save Action Button */}
         <View style={styles.actionSection}>
           <EmergencyButton
-            title={isEditing ? 'SAVE PROFILE CHANGES' : 'EDIT PROFILE DETAILS'}
+            title={
+              saving
+                ? 'SAVING TO SUPABASE...'
+                : isEditing
+                  ? 'SAVE PROFILE CHANGES'
+                  : 'EDIT PROFILE DETAILS'
+            }
             subtitle={
-              isEditing
-                ? 'Save modifications to active React state'
-                : 'Tap to edit personal and emergency contact information'
+              saving
+                ? 'Syncing modifications to Supabase...'
+                : isEditing
+                  ? 'Save modifications to Supabase via Redux-Saga'
+                  : 'Tap to edit personal and emergency contact information'
             }
             variant={isEditing ? 'success' : 'secondary'}
-            icon={isEditing ? '💾' : '✏️'}
+            icon={saving ? '⏳' : isEditing ? '💾' : '✏️'}
             size="medium"
+            disabled={loading || saving}
             onPress={handleToggleEdit}
           />
         </View>
 
-        {/* Member 1 Presentation Note Card */}
+        {/* Supabase Persistence Note Card */}
         <View style={styles.noteCard}>
-          <Text style={styles.noteTitle}>💡 Member 1 Presentation Note</Text>
+          <Text style={styles.noteTitle}>☁️ Supabase Profile Persistence</Text>
           <Text style={styles.noteBody}>
-            Profile data is maintained via local React state for demonstration.
-            Member 4 will integrate offline persistence using AsyncStorage/SecureStore
-            in services/storage.js.
+            Profile and ICE contact details are managed with Redux & Redux-Saga and
+            persisted to the Supabase profiles table (id: default-user).
           </Text>
         </View>
       </ScrollView>
@@ -336,6 +466,65 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '500',
     marginTop: 2,
+  },
+  spinnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  spinnerText: {
+    marginLeft: 8,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1E40AF',
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    padding: 12,
+    marginBottom: 12,
+  },
+  errorBannerText: {
+    fontSize: 12,
+    color: '#991B1B',
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  errorActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  errorActionBtn: {
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  errorActionText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  errorDismissBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  errorDismissText: {
+    color: '#991B1B',
+    fontSize: 11,
+    fontWeight: '700',
   },
   avatarCard: {
     backgroundColor: '#FFFFFF',
