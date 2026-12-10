@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   SafeAreaView,
@@ -11,6 +12,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
+
+// ============================================================================
+// REDUX ACTIONS (FINAL PIT - SUPABASE + REDUX-SAGA)
+// ============================================================================
+import {
+  clearEmergencyError,
+  createEmergencyReportRequest,
+  fetchEmergencyReportsRequest,
+  resolveEmergencyReportRequest,
+} from '../redux/slices/emergencySlice';
 
 // ============================================================================
 // REUSABLE COMPONENTS (MEMBER 1)
@@ -53,13 +65,29 @@ import {
  */
 export default function EmergencyScreen() {
   // ----------------------------------------------------
+  // Redux State & Dispatch (Supabase + Redux-Saga)
+  // ----------------------------------------------------
+  const dispatch = useDispatch();
+  const { activeReport, reports, loading, submitting, error } = useSelector(
+    (state) => state.emergency
+  );
+
+  // ----------------------------------------------------
   // Local State Management (Member 1 UI Presentation)
   // ----------------------------------------------------
   const [selectedCategory, setSelectedCategory] = useState('MEDICAL');
   const [severityLevel, setSeverityLevel] = useState('CRITICAL'); // 'MODERATE' | 'HIGH' | 'CRITICAL'
   const [incidentNotes, setIncidentNotes] = useState('');
-  const [isAlertActive, setIsAlertActive] = useState(false);
-  const [activeAlertTimestamp, setActiveAlertTimestamp] = useState(null);
+
+  const isAlertActive = Boolean(activeReport);
+  const activeAlertTimestamp = activeReport?.created_at
+    ? new Date(activeReport.created_at).toLocaleTimeString()
+    : null;
+
+  // Fetch existing emergency reports from Supabase on mount
+  useEffect(() => {
+    dispatch(fetchEmergencyReportsRequest());
+  }, [dispatch]);
 
   // Emergency Incident Categories
   const incidentCategories = [
@@ -74,18 +102,19 @@ export default function EmergencyScreen() {
   // UI Event Handlers (Presentation Triggers)
   // ----------------------------------------------------
   const handleBroadcastSOS = () => {
-    setIsAlertActive(true);
-    const timeString = new Date().toLocaleTimeString();
-    setActiveAlertTimestamp(timeString);
-
-    Alert.alert(
-      '🚨 EMERGENCY BROADCAST ACTIVATED',
-      `Category: ${selectedCategory}\nSeverity: ${severityLevel}\nTime: ${timeString}\nNotes: ${incidentNotes || 'None specified'}\n\nEmergency dispatch signal broadcasted.`,
-      [{ text: 'Acknowledged' }]
+    dispatch(
+      createEmergencyReportRequest({
+        category: selectedCategory,
+        severity: severityLevel,
+        notes: incidentNotes || null,
+        photo_uri: photoUri || null,
+      })
     );
   };
 
   const handleDeactivateSOS = () => {
+    if (!activeReport?.id) return;
+
     Alert.alert(
       'Cancel Emergency Alert',
       'Are you sure you want to deactivate the active SOS broadcast?',
@@ -95,8 +124,7 @@ export default function EmergencyScreen() {
           text: 'Deactivate',
           style: 'destructive',
           onPress: () => {
-            setIsAlertActive(false);
-            setActiveAlertTimestamp(null);
+            dispatch(resolveEmergencyReportRequest(activeReport.id));
           },
         },
       ]
@@ -214,15 +242,29 @@ export default function EmergencyScreen() {
           </View>
         </View>
 
+        {/* Error Feedback Banner */}
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>⚠️ {error}</Text>
+            <TouchableOpacity
+              onPress={() => dispatch(clearEmergencyError())}
+              style={styles.errorDismissBtn}
+            >
+              <Text style={styles.errorDismissText}>Dismiss</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Active Emergency Broadcast Banner */}
         {isAlertActive ? (
           <View style={styles.activeBanner}>
             <Text style={styles.activeBannerTitle}>🚨 ACTIVE SOS BROADCAST</Text>
             <Text style={styles.activeBannerText}>
-              Broadcast initiated at {activeAlertTimestamp} • Severity: {severityLevel}
+              {activeReport.category} • {activeReport.severity}
+              {activeAlertTimestamp ? ` • Initiated at ${activeAlertTimestamp}` : ''}
             </Text>
             <Text style={styles.activeBannerSub}>
-              Responders and emergency contacts have been notified.
+              Responders and emergency contacts have been notified via Supabase.
             </Text>
           </View>
         ) : null}
@@ -235,16 +277,35 @@ export default function EmergencyScreen() {
 
           <StatusCard
             title="System Alert Status"
-            value={isAlertActive ? `ACTIVE SOS: ${selectedCategory}` : 'STANDBY (READY TO BROADCAST)'}
+            value={
+              isAlertActive
+                ? `ACTIVE SOS: ${activeReport.category}`
+                : 'STANDBY (READY TO BROADCAST)'
+            }
             statusType={isAlertActive ? 'danger' : 'safe'}
             icon="🚨"
             badge={isAlertActive ? 'BROADCASTING' : 'READY'}
             description={
               isAlertActive
-                ? `Active emergency signal broadcasting at ${severityLevel} level.`
+                ? `Active emergency signal broadcasting at ${activeReport.severity} level.`
                 : 'Select category and severity below to broadcast emergency response.'
             }
           />
+
+          <View style={styles.syncStatusRow}>
+            {loading ? (
+              <View style={styles.syncStatusInner}>
+                <ActivityIndicator size="small" color="#2563EB" />
+                <Text style={styles.syncStatusText}>
+                  Syncing emergency reports with Supabase...
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.syncStatusText}>
+                ☁️ Supabase Synced: {reports.length} report{reports.length === 1 ? '' : 's'} logged
+              </Text>
+            )}
+          </View>
 
           {/* Incident Category Selector */}
           <Text style={styles.subSectionTitle}>Select Incident Category:</Text>
@@ -321,22 +382,34 @@ export default function EmergencyScreen() {
 
         {/* Primary Broadcast / Cancel SOS Button */}
         <View style={styles.actionSection}>
+          {submitting ? (
+            <View style={styles.submittingRow}>
+              <ActivityIndicator size="small" color="#DC2626" />
+              <Text style={styles.submittingText}>
+                {isAlertActive
+                  ? 'Resolving active SOS in Supabase...'
+                  : 'Broadcasting SOS to Supabase...'}
+              </Text>
+            </View>
+          ) : null}
           {!isAlertActive ? (
             <EmergencyButton
-              title={`BROADCAST ${selectedCategory} SOS`}
+              title={submitting ? 'BROADCASTING SOS...' : `BROADCAST ${selectedCategory} SOS`}
               subtitle="Signal responders with current telemetry payload"
               variant="sos"
               icon="🚨"
               size="large"
+              disabled={submitting}
               onPress={handleBroadcastSOS}
             />
           ) : (
             <EmergencyButton
-              title="CANCEL ACTIVE SOS SIGNAL"
+              title={submitting ? 'CANCELLING SOS...' : 'CANCEL ACTIVE SOS SIGNAL'}
               subtitle="Deactivate broadcast when situation is secured"
               variant="secondary"
               icon="🛑"
               size="large"
+              disabled={submitting}
               onPress={handleDeactivateSOS}
             />
           )}
@@ -584,6 +657,66 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 4,
     fontStyle: 'italic',
+  },
+  errorBanner: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#991B1B',
+  },
+  errorDismissBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  errorDismissText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  syncStatusRow: {
+    backgroundColor: '#EFF6FF',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  syncStatusInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  syncStatusText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#1E40AF',
+  },
+  submittingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  submittingText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#DC2626',
   },
   section: {
     marginBottom: 16,

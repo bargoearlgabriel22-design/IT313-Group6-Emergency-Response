@@ -1,0 +1,113 @@
+/**
+ * ============================================================================
+ * EMERGENCY SERVICE (services/emergencyService.js)
+ * ============================================================================
+ *
+ * Owner: John Maverick Rosales
+ * Purpose: Supabase CRUD operations for the `emergency_reports` table.
+ *          Columns: id, category, severity, notes, photo_uri, latitude,
+ *                   longitude, status, created_at
+ */
+
+import supabase from './supabaseClient';
+
+const TABLE_NAME = 'emergency_reports';
+
+/**
+ * Fetch all emergency reports ordered by created_at descending.
+ * @returns {Promise<Array>}
+ */
+export async function fetchEmergencyReports() {
+  const { data, error } = await supabase
+    .from(TABLE_NAME)
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message || 'Failed to fetch emergency reports.');
+  }
+
+  return data || [];
+}
+
+/**
+ * Create a new active emergency report in Supabase.
+ * @param {object} payload - { category, severity, notes, photo_uri, latitude, longitude }
+ * @returns {Promise<object>} Inserted row
+ */
+export async function createEmergencyReport(payload) {
+  const newReport = {
+    category: payload?.category || 'MEDICAL',
+    severity: payload?.severity || 'CRITICAL',
+    notes: payload?.notes || null,
+    photo_uri: payload?.photo_uri ?? null,
+    latitude: payload?.latitude ?? null,
+    longitude: payload?.longitude ?? null,
+    status: 'ACTIVE',
+  };
+
+  const { data, error } = await supabase
+    .from(TABLE_NAME)
+    .insert([newReport])
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to create emergency report.');
+  }
+
+  return data;
+}
+
+/**
+ * Mark an active emergency report as RESOLVED.
+ * @param {string|number} id - Report ID
+ * @returns {Promise<object>} Updated row
+ */
+export async function resolveEmergencyReport(id) {
+  if (!id) {
+    throw new Error('Report ID is required to resolve an emergency report.');
+  }
+
+  const { data, error } = await supabase
+    .from(TABLE_NAME)
+    .update({ status: 'RESOLVED' })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to resolve emergency report.');
+  }
+
+  return data;
+}
+
+/**
+ * Delete an emergency report by ID.
+ * @param {string|number} id - Report ID
+ * @returns {Promise<string|number>} Deleted report ID
+ */
+export async function deleteEmergencyReport(id) {
+  if (!id) {
+    throw new Error('Report ID is required to delete an emergency report.');
+  }
+
+  const { error } = await supabase
+    .from(TABLE_NAME)
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(error.message || 'Failed to delete emergency report.');
+  }
+
+  return id;
+}
+
+export default {
+  fetchEmergencyReports,
+  createEmergencyReport,
+  resolveEmergencyReport,
+  deleteEmergencyReport,
+};
