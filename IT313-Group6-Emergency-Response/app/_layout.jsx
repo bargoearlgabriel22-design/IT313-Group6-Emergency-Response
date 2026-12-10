@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import { Provider } from 'react-redux';
+import store from '../redux/store';
 
 /**
  * ============================================================================
@@ -22,7 +24,8 @@ import { Tabs } from 'expo-router';
  */
 export default function RootLayout() {
   return (
-    <Tabs
+    <Provider store={store}>
+      <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: '#DC2626',
@@ -80,7 +83,8 @@ export default function RootLayout() {
           ),
         }}
       />
-    </Tabs>
+      </Tabs>
+    </Provider>
   );
 }
 
