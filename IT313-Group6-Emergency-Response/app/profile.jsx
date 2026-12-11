@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -16,7 +15,6 @@ import { useDispatch, useSelector } from 'react-redux';
 
 // Reusable Presentation Components (Member 1)
 import EmergencyButton from '../components/EmergencyButton';
-import EmergencyContact from '../components/EmergencyContact';
 import StatusCard from '../components/StatusCard';
 import IceContactsManager from '../components/IceContactsManager';
 
