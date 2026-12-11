@@ -3,23 +3,32 @@
  * HOTLINES REDUX SAGA (redux/sagas/hotlinesSaga.js)
  * ============================================================================
  *
- * Owner: @bargoearlgabriel22-design (Branch: feature/final-bargo-dashboard)
+ * Owner: @bargoearlgabriel22-design
  * Layer: Asynchronous Side-Effects Middleware (Redux-Saga)
  *
- * Intercepts Redux request actions using `takeLatest`, delegates database I/O
- * to `services/hotlineService.js` via `call`, and dispatches success/failure
- * actions back to `hotlinesSlice` via `put`.
+ * Handles full CRUD (fetch, add, update, delete) for hotlines via hotlineService.
  */
 
 import { call, put, takeLatest } from 'redux-saga/effects';
-import { addHotline, fetchHotlines } from '../../services/hotlineService';
+import {
+  addHotline,
+  deleteHotline,
+  fetchHotlines,
+  updateHotline,
+} from '../../services/hotlineService';
 import {
   addHotlineFailure,
   addHotlineRequest,
   addHotlineSuccess,
+  deleteHotlineFailure,
+  deleteHotlineRequest,
+  deleteHotlineSuccess,
   fetchHotlinesFailure,
   fetchHotlinesRequest,
   fetchHotlinesSuccess,
+  updateHotlineFailure,
+  updateHotlineRequest,
+  updateHotlineSuccess,
 } from '../slices/hotlinesSlice';
 
 function* handleFetchHotlines() {
@@ -40,7 +49,28 @@ function* handleAddHotline(action) {
   }
 }
 
+function* handleUpdateHotline(action) {
+  try {
+    const { id, updates } = action.payload || {};
+    const updated = yield call(updateHotline, id, updates);
+    yield put(updateHotlineSuccess(updated));
+  } catch (error) {
+    yield put(updateHotlineFailure(error?.message || 'Unable to update hotline.'));
+  }
+}
+
+function* handleDeleteHotline(action) {
+  try {
+    const deletedId = yield call(deleteHotline, action.payload);
+    yield put(deleteHotlineSuccess(deletedId));
+  } catch (error) {
+    yield put(deleteHotlineFailure(error?.message || 'Unable to delete hotline.'));
+  }
+}
+
 export default function* hotlinesSaga() {
   yield takeLatest(fetchHotlinesRequest.type, handleFetchHotlines);
   yield takeLatest(addHotlineRequest.type, handleAddHotline);
+  yield takeLatest(updateHotlineRequest.type, handleUpdateHotline);
+  yield takeLatest(deleteHotlineRequest.type, handleDeleteHotline);
 }

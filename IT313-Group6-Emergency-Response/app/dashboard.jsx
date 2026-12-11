@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -20,13 +21,16 @@ import StatusCard from '../components/StatusCard';
 import EmergencyContact from '../components/EmergencyContact';
 import LocationCard from '../components/LocationCard';
 import SupabaseStatusBadge from '../components/SupabaseStatusBadge';
+import IceContactsManager from '../components/IceContactsManager';
 
 // Redux Actions (@bargoearlgabriel22-design & @jeroldsantua00)
 import {
   addHotlineRequest,
   clearHotlinesError,
+  deleteHotlineRequest,
   fetchHotlinesRequest,
   setCommunityStatus,
+  updateHotlineRequest,
 } from '../redux/slices/hotlinesSlice';
 import { fetchProfileRequest } from '../redux/slices/profileSlice';
 
@@ -35,24 +39,21 @@ import { fetchProfileRequest } from '../redux/slices/profileSlice';
  * HOME / DASHBOARD SCREEN (app/dashboard.jsx)
  * ============================================================================
  *
- * Owner: @bargoearlgabriel22-design (Branch: feature/final-bargo-dashboard)
+ * Owner: @bargoearlgabriel22-design
  * Purpose: Central command and status monitoring dashboard for community members.
  *
  * Final PIT Architecture Integration:
- *  - Redux (useSelector / useDispatch): Reads global hotlines, community status,
- *    loading/error states, and synced primary ICE contact from Redux store.
- *  - Redux-Saga + Service Layer: Dispatches `fetchHotlinesRequest` and
- *    `addHotlineRequest`, handled asynchronously by `hotlinesSaga` and
- *    `services/hotlineService.js` against Supabase.
- *  - useEffect: Triggers initial Supabase hotlines fetch on screen mount.
- *  - useState: Manages local UI states (category filter & Add Hotline form).
+ *  - Redux + Redux-Saga + Service Layer + Supabase full CRUD for BOTH
+ *    Quick Emergency Hotlines (`hotlines`) and ICE Emergency Contacts (`ice_contacts`).
+ *  - useEffect: Triggers initial fetches on mount.
+ *  - useState: Manages category filters and inline Add/Edit forms cleanly.
  */
 export default function DashboardScreen() {
   const router = useRouter();
   const dispatch = useDispatch();
 
   // ----------------------------------------------------
-  // Global Redux State (hotlines + optional synced profile)
+  // Global Redux State (hotlines)
   // ----------------------------------------------------
   const {
     items: hotlines,
@@ -64,13 +65,12 @@ export default function DashboardScreen() {
     error,
   } = useSelector((state) => state.hotlines);
 
-  const savedProfile = useSelector((state) => state.profile?.profile);
-
   // ----------------------------------------------------
   // Local Component State (useState)
   // ----------------------------------------------------
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingHotlineId, setEditingHotlineId] = useState(null);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newRole, setNewRole] = useState('');
@@ -83,15 +83,6 @@ export default function DashboardScreen() {
     dispatch(fetchHotlinesRequest());
     dispatch(fetchProfileRequest());
   }, [dispatch]);
-
-  // Primary Emergency Contact (Uses Supabase-synced Profile if loaded, else Midterm default)
-  const primaryContact = {
-    name: savedProfile?.contact_name || 'Juan Dela Cruz (Primary ICE)',
-    phone: savedProfile?.contact_phone || '0917-123-4567',
-    relationship: savedProfile?.relationship || 'Parent / Guardian',
-    availability: 'Primary Emergency Contact',
-    icon: '👤',
-  };
 
   // Filter hotlines by local `activeCategory` state
   const filteredHotlines = hotlines.filter((item) => {
@@ -123,25 +114,83 @@ export default function DashboardScreen() {
     }
   };
 
-  const handleAddHotlineSubmit = () => {
+  const resetHotlineForm = () => {
+    setEditingHotlineId(null);
+    setNewName('');
+    setNewPhone('');
+    setNewRole('');
+    setNewCategory('POLICE');
+    setShowAddForm(false);
+  };
+
+  const handleOpenAddHotline = () => {
+    if (showAddForm && !editingHotlineId) {
+      resetHotlineForm();
+      return;
+    }
+    setEditingHotlineId(null);
+    setNewName('');
+    setNewPhone('');
+    setNewRole('');
+    setNewCategory('POLICE');
+    setShowAddForm(true);
+  };
+
+  const handleOpenEditHotline = (contact) => {
+    setEditingHotlineId(contact.id);
+    setNewName(contact.name || '');
+    setNewPhone(contact.phone || '');
+    setNewRole(contact.role || '');
+    setNewCategory((contact.category || 'POLICE').toUpperCase());
+    setShowAddForm(true);
+  };
+
+  const handleHotlineSubmit = () => {
     if (!newName.trim() || !newPhone.trim()) {
       Alert.alert('Missing Fields', 'Please enter both a hotline name and phone number.');
       return;
     }
 
-    dispatch(
-      addHotlineRequest({
-        name: newName,
-        phone: newPhone,
-        role: newRole || 'Community Response Unit',
-        category: newCategory,
-      })
-    );
+    const payload = {
+      name: newName.trim(),
+      phone: newPhone.trim(),
+      role: newRole.trim() || 'Community Response Unit',
+      category: newCategory,
+    };
 
-    setNewName('');
-    setNewPhone('');
-    setNewRole('');
-    setShowAddForm(false);
+    if (editingHotlineId) {
+      dispatch(updateHotlineRequest({ id: editingHotlineId, updates: payload }));
+    } else {
+      dispatch(addHotlineRequest(payload));
+    }
+
+    resetHotlineForm();
+  };
+
+  const handleDeleteHotline = (contact) => {
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && typeof window.confirm === 'function'
+          ? window.confirm(`Delete hotline "${contact.name}"?`)
+          : true;
+      if (confirmed) {
+        dispatch(deleteHotlineRequest(contact.id));
+      }
+      return;
+    }
+
+    Alert.alert(
+      'Delete Hotline',
+      `Are you sure you want to delete "${contact.name}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => dispatch(deleteHotlineRequest(contact.id)),
+        },
+      ]
+    );
   };
 
   const handleCallAction = (name, phone) => {
@@ -167,7 +216,7 @@ export default function DashboardScreen() {
       >
         {/* App Title & Community Greeting */}
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerTextWrap}>
             <Text style={styles.appTitle}>Community Response</Text>
             <Text style={styles.appSubtitle}>Emergency Assistance Assistant</Text>
           </View>
@@ -222,18 +271,9 @@ export default function DashboardScreen() {
           />
         </View>
 
-        {/* Primary Emergency Contact Preview */}
+        {/* Primary Emergency Contacts (ICE) — Full CRUD */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Primary Emergency Contact</Text>
-          <EmergencyContact
-            name={primaryContact.name}
-            relationship={primaryContact.relationship}
-            phone={primaryContact.phone}
-            availability={primaryContact.availability}
-            icon={primaryContact.icon}
-            onCall={() => handleCallAction(primaryContact.name, primaryContact.phone)}
-            onMessage={() => handleAlertAction(primaryContact.name)}
-          />
+          <IceContactsManager title="Primary Emergency Contacts (ICE)" />
         </View>
 
         {/* Current Location (Member 2 GPS Integration) */}
@@ -242,32 +282,40 @@ export default function DashboardScreen() {
           <LocationCard />
         </View>
 
-        {/* Quick Access Hotlines Directory (Redux + Saga + Supabase) */}
+        {/* Quick Access Hotlines Directory (Redux + Saga + Supabase Full CRUD) */}
         <View style={styles.section}>
+          {/* Row 1: Title + Source Badge (never overflows) */}
           <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionTitleGroup}>
-              <Text style={styles.sectionTitle}>Quick Emergency Hotlines</Text>
-              <Text style={styles.sourceBadge}>
-                {dataSource === 'supabase' ? '☁️ Supabase' : '📦 Default'}
+            <Text style={styles.sectionTitle}>Quick Emergency Hotlines</Text>
+            <Text style={styles.sourceBadge}>
+              {dataSource === 'supabase' ? '☁️ Supabase' : '📦 Default'}
+            </Text>
+          </View>
+
+          {/* Row 2: Dedicated Action Bar so "+ Add Hotline" is always 100% visible */}
+          <View style={styles.hotlineActionBar}>
+            <TouchableOpacity
+              style={styles.refreshBtn}
+              onPress={() => dispatch(fetchHotlinesRequest())}
+              disabled={loading}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.refreshBtnText}>
+                {loading ? '⏳ Syncing...' : '↻ Sync Hotlines'}
               </Text>
-            </View>
-            <View style={styles.headerActions}>
-              <TouchableOpacity
-                style={styles.refreshBtn}
-                onPress={() => dispatch(fetchHotlinesRequest())}
-                disabled={loading}
-              >
-                <Text style={styles.refreshBtnText}>↻ Sync</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.addToggleBtn}
-                onPress={() => setShowAddForm((prev) => !prev)}
-              >
-                <Text style={styles.addToggleBtnText}>
-                  {showAddForm ? '✕ Close' : '+ Add'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.addToggleBtn,
+                showAddForm && !editingHotlineId && styles.addToggleBtnClose,
+              ]}
+              onPress={handleOpenAddHotline}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.addToggleBtnText}>
+                {showAddForm && !editingHotlineId ? '✕ Close Form' : '+ Add Hotline'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Error Banner */}
@@ -280,10 +328,14 @@ export default function DashboardScreen() {
             </TouchableOpacity>
           ) : null}
 
-          {/* Collapsible Add Hotline Form (Local useState -> Redux-Saga -> Supabase) */}
+          {/* Collapsible Add / Edit Hotline Form */}
           {showAddForm ? (
             <View style={styles.addFormCard}>
-              <Text style={styles.addFormTitle}>Add Emergency Hotline to Supabase</Text>
+              <Text style={styles.addFormTitle}>
+                {editingHotlineId
+                  ? '✏️ Edit Emergency Hotline'
+                  : '➕ Add Emergency Hotline to Supabase'}
+              </Text>
               <TextInput
                 style={styles.formInput}
                 placeholder="Hotline Name (e.g., Red Cross Cebu)"
@@ -327,17 +379,27 @@ export default function DashboardScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-              <TouchableOpacity
-                style={[styles.submitHotlineBtn, adding && styles.submitDisabled]}
-                onPress={handleAddHotlineSubmit}
-                disabled={adding}
-              >
-                {adding ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.submitHotlineBtnText}>💾 Save Hotline to Supabase</Text>
-                )}
-              </TouchableOpacity>
+              <View style={styles.formSubmitRow}>
+                <TouchableOpacity
+                  style={styles.cancelFormBtn}
+                  onPress={resetHotlineForm}
+                >
+                  <Text style={styles.cancelFormBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.submitHotlineBtn, adding && styles.submitDisabled]}
+                  onPress={handleHotlineSubmit}
+                  disabled={adding}
+                >
+                  {adding ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitHotlineBtnText}>
+                      {editingHotlineId ? '💾 Update Hotline' : '💾 Save Hotline'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           ) : null}
 
@@ -384,6 +446,8 @@ export default function DashboardScreen() {
                 icon={contact.icon || '🚨'}
                 onCall={() => handleCallAction(contact.name, contact.phone)}
                 onMessage={() => handleAlertAction(contact.name)}
+                onEdit={() => handleOpenEditHotline(contact)}
+                onDelete={() => handleDeleteHotline(contact)}
               />
             ))
           )}
@@ -425,6 +489,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+    gap: 8,
+  },
+  headerTextWrap: {
+    flex: 1,
   },
   appTitle: {
     fontSize: 22,
@@ -464,18 +532,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   section: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
-  },
-  sectionTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
+    marginBottom: 8,
   },
   sectionTitle: {
     fontSize: 13,
@@ -483,43 +548,49 @@ const styles = StyleSheet.create({
     color: '#475569',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    marginBottom: 6,
   },
   sourceBadge: {
     fontSize: 10,
     fontWeight: '700',
     color: '#0369A1',
     backgroundColor: '#E0F2FE',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 8,
-    marginBottom: 6,
   },
-  headerActions: {
+  hotlineActionBar: {
     flexDirection: 'row',
-    gap: 6,
-    marginBottom: 6,
+    gap: 8,
+    marginBottom: 10,
   },
   refreshBtn: {
     backgroundColor: '#E2E8F0',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   refreshBtnText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: '#334155',
   },
   addToggleBtn: {
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    flex: 1,
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addToggleBtnClose: {
+    backgroundColor: '#475569',
   },
   addToggleBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#FFFFFF',
   },
   errorBanner: {
@@ -540,11 +611,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
   },
   addFormTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
     color: '#0F172A',
     marginBottom: 8,
@@ -583,11 +654,30 @@ const styles = StyleSheet.create({
   categoryChipTextActive: {
     color: '#FFFFFF',
   },
+  formSubmitRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  cancelFormBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelFormBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
   submitHotlineBtn: {
+    flex: 1,
     backgroundColor: '#16A34A',
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   submitDisabled: {
     opacity: 0.6,
@@ -599,6 +689,7 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     marginBottom: 8,
     gap: 6,
   },

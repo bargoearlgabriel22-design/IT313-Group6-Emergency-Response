@@ -3,20 +3,12 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 /**
  * EmergencyContact Component
- * 
+ *
  * Layer: Presentation Layer (Member 1)
  * Purpose: Reusable card for displaying emergency contact information,
  *          In Case of Emergency (ICE) family members, and institutional hotlines.
- * 
- * Props:
- * @param {string} name - Contact / Agency name (e.g. "Juan Dela Cruz", "911 National Dispatch")
- * @param {string} phone - Contact phone number (e.g. "0917-123-4567", "911")
- * @param {string} relationship - Relationship or agency category (e.g. "Parent / Guardian", "Police")
- * @param {string} category - Alias for relationship
- * @param {string} availability - Operational availability (e.g. "24/7 Priority", "Primary ICE")
- * @param {string} icon - Emoji / icon character (e.g. '👤', '🚨', '🚑', '🚒')
- * @param {function} onCall - Optional callback function for calling the contact
- * @param {function} onMessage - Optional callback function for messaging / alerting
+ *          Supports optional Call, Alert, Edit, and Delete actions cleanly on
+ *          narrow mobile screens without clipping.
  */
 export default function EmergencyContact({
   name = 'Primary Emergency Contact',
@@ -27,48 +19,103 @@ export default function EmergencyContact({
   icon = '👤',
   onCall,
   onMessage,
+  onEdit,
+  onDelete,
 }) {
   const displayRole = relationship || category || 'Emergency Contact';
+  const hasCrudActions = Boolean(onEdit || onDelete);
 
   return (
     <View style={styles.cardContainer}>
-      <View style={styles.leftSection}>
-        <View style={styles.iconCircle}>
-          <Text style={styles.iconText}>{icon}</Text>
+      <View style={styles.topRow}>
+        <View style={styles.leftSection}>
+          <View style={styles.iconCircle}>
+            <Text style={styles.iconText}>{icon}</Text>
+          </View>
+          <View style={styles.infoContainer}>
+            <Text style={styles.nameText} numberOfLines={2}>
+              {name}
+            </Text>
+            <Text style={styles.roleText} numberOfLines={1}>
+              {displayRole}
+            </Text>
+            <Text style={styles.phoneText}>{phone}</Text>
+            {availability ? (
+              <Text style={styles.availabilityText} numberOfLines={1}>
+                • {availability}
+              </Text>
+            ) : null}
+          </View>
         </View>
-        <View style={styles.infoContainer}>
-          <Text style={styles.nameText} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.roleText}>{displayRole}</Text>
-          <Text style={styles.phoneText}>{phone}</Text>
-          {availability ? (
-            <Text style={styles.availabilityText}>• {availability}</Text>
+
+        {!hasCrudActions && (onCall || onMessage) ? (
+          <View style={styles.inlineActions}>
+            {onCall ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={[styles.actionButton, styles.callButton]}
+                onPress={onCall}
+              >
+                <Text style={styles.callButtonText}>📞 Call</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {onMessage ? (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={[styles.actionButton, styles.messageButton]}
+                onPress={onMessage}
+              >
+                <Text style={styles.messageButtonText}>💬 Alert</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      {hasCrudActions ? (
+        <View style={styles.crudActionRow}>
+          {onCall ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={[styles.crudBtn, styles.callButton]}
+              onPress={onCall}
+            >
+              <Text style={styles.callButtonText}>📞 Call</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {onMessage ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={[styles.crudBtn, styles.messageButton]}
+              onPress={onMessage}
+            >
+              <Text style={styles.messageButtonText}>💬 Alert</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {onEdit ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={[styles.crudBtn, styles.editButton]}
+              onPress={onEdit}
+            >
+              <Text style={styles.editButtonText}>✏️ Edit</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {onDelete ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              style={[styles.crudBtn, styles.deleteButton]}
+              onPress={onDelete}
+            >
+              <Text style={styles.deleteButtonText}>🗑️ Delete</Text>
+            </TouchableOpacity>
           ) : null}
         </View>
-      </View>
-
-      <View style={styles.actionsContainer}>
-        {onCall ? (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={[styles.actionButton, styles.callButton]}
-            onPress={onCall}
-          >
-            <Text style={styles.callButtonText}>📞 Call</Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {onMessage ? (
-          <TouchableOpacity
-            activeOpacity={0.7}
-            style={[styles.actionButton, styles.messageButton]}
-            onPress={onMessage}
-          >
-            <Text style={styles.messageButtonText}>💬 Alert</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -79,9 +126,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginVertical: 5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     borderWidth: 1,
     borderColor: '#E2E8F0',
     shadowColor: '#000',
@@ -89,6 +133,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 2,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   leftSection: {
     flexDirection: 'row',
@@ -136,14 +185,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 1,
   },
-  actionsContainer: {
+  inlineActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   actionButton: {
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crudActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  crudBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
@@ -153,7 +219,7 @@ const styles = StyleSheet.create({
   },
   callButtonText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   messageButton: {
@@ -161,7 +227,27 @@ const styles = StyleSheet.create({
   },
   messageButtonText: {
     color: '#F8FAFC',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
+  },
+  editButton: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  editButtonText: {
+    color: '#1D4ED8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  deleteButton: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  deleteButtonText: {
+    color: '#DC2626',
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

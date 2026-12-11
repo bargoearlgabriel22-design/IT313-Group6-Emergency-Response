@@ -3,13 +3,11 @@
  * HOTLINES REDUX SLICE (redux/slices/hotlinesSlice.js)
  * ============================================================================
  *
- * Owner: @bargoearlgabriel22-design (Branch: feature/final-bargo-dashboard)
+ * Owner: @bargoearlgabriel22-design
  * Layer: State Management (Redux Reducer & Action Creators)
  *
- * Manages:
- *  - Emergency hotlines directory synced with Supabase
- *  - Global community readiness status ('SAFE' | 'STANDBY' | 'EMERGENCY')
- *  - Loading, adding, and error states for async Saga operations
+ * Manages full CRUD for Emergency Hotlines synced with Supabase + global
+ * community readiness status ('SAFE' | 'STANDBY' | 'EMERGENCY').
  */
 
 import { createSlice } from '@reduxjs/toolkit';
@@ -57,7 +55,6 @@ const hotlinesSlice = createSlice({
     },
     addHotlineSuccess(state, action) {
       state.adding = false;
-      // If previously showing fallback defaults, replace with real Supabase list + new row
       if (state.dataSource === 'fallback') {
         state.items = [action.payload];
       } else {
@@ -69,6 +66,48 @@ const hotlinesSlice = createSlice({
     addHotlineFailure(state, action) {
       state.adding = false;
       state.error = action.payload || 'Failed to add hotline.';
+    },
+
+    // --- Update Hotline ---
+    updateHotlineRequest(state) {
+      state.adding = true;
+      state.error = null;
+    },
+    updateHotlineSuccess(state, action) {
+      state.adding = false;
+      const updated = action.payload;
+      if (updated) {
+        if (state.dataSource === 'fallback') {
+          state.items = [updated];
+          state.dataSource = 'supabase';
+        } else {
+          const exists = state.items.some((item) => item.id === updated.id);
+          state.items = exists
+            ? state.items.map((item) => (item.id === updated.id ? updated : item))
+            : [...state.items, updated];
+        }
+      }
+      state.error = null;
+    },
+    updateHotlineFailure(state, action) {
+      state.adding = false;
+      state.error = action.payload || 'Failed to update hotline.';
+    },
+
+    // --- Delete Hotline ---
+    deleteHotlineRequest(state) {
+      state.loading = true;
+      state.error = null;
+    },
+    deleteHotlineSuccess(state, action) {
+      state.loading = false;
+      const deletedId = action.payload;
+      state.items = state.items.filter((item) => item.id !== deletedId);
+      state.error = null;
+    },
+    deleteHotlineFailure(state, action) {
+      state.loading = false;
+      state.error = action.payload || 'Failed to delete hotline.';
     },
 
     // --- Global Community Status ---
@@ -91,6 +130,12 @@ export const {
   addHotlineRequest,
   addHotlineSuccess,
   addHotlineFailure,
+  updateHotlineRequest,
+  updateHotlineSuccess,
+  updateHotlineFailure,
+  deleteHotlineRequest,
+  deleteHotlineSuccess,
+  deleteHotlineFailure,
   setCommunityStatus,
   clearHotlinesError,
 } = hotlinesSlice.actions;

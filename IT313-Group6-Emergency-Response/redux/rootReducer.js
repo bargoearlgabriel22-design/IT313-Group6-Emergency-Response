@@ -14,11 +14,13 @@ import { combineReducers } from '@reduxjs/toolkit';
 import hotlinesReducer from './slices/hotlinesSlice';
 import emergencyReducer from './slices/emergencySlice';
 import profileReducer from './slices/profileSlice';
+import iceContactsReducer from './slices/iceContactsSlice';
 
 const rootReducer = combineReducers({
   hotlines: hotlinesReducer,
   emergency: emergencyReducer,
   profile: profileReducer,
+  iceContacts: iceContactsReducer,
 });
 
 export default rootReducer;

@@ -17,6 +17,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import EmergencyButton from '../components/EmergencyButton';
 import EmergencyContact from '../components/EmergencyContact';
 import StatusCard from '../components/StatusCard';
+import IceContactsManager from '../components/IceContactsManager';
 
 // Redux Profile Actions
 import {
@@ -385,22 +386,9 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* ICE Quick Contact Preview Component */}
+        {/* ICE Contacts Full CRUD Directory (Synced with Dashboard & Emergency) */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>ICE Contact Preview</Text>
-          <EmergencyContact
-            name={contactName}
-            relationship={relationship}
-            phone={contactPhone}
-            availability="Primary In Case of Emergency (ICE)"
-            icon="👤"
-            onCall={() =>
-              Alert.alert('Call ICE', `Calling ${contactName} at ${contactPhone}...`)
-            }
-            onMessage={() =>
-              Alert.alert('Alert ICE', `Sending emergency SMS alert to ${contactName}...`)
-            }
-          />
+          <IceContactsManager title="ICE Contacts Directory (CRUD)" />
         </View>
 
         {/* Edit / Save Action Button */}

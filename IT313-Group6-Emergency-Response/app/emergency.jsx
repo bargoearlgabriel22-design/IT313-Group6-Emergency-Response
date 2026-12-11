@@ -24,6 +24,7 @@ import {
   fetchEmergencyReportsRequest,
   resolveEmergencyReportRequest,
 } from '../redux/slices/emergencySlice';
+import { fetchIceContactsRequest } from '../redux/slices/iceContactsSlice';
 
 // ============================================================================
 // REUSABLE COMPONENTS (MEMBER 1)
@@ -78,6 +79,7 @@ export default function EmergencyScreen() {
   const { activeReport, reports, loading, submitting, error } = useSelector(
     (state) => state.emergency
   );
+  const iceContacts = useSelector((state) => state.iceContacts?.items || []);
 
   // ----------------------------------------------------
   // Local State Management (Member 1 UI Presentation)
@@ -91,9 +93,10 @@ export default function EmergencyScreen() {
     ? new Date(activeReport.created_at).toLocaleTimeString()
     : null;
 
-  // Fetch existing emergency reports from Supabase on mount
+  // Fetch existing emergency reports & ICE contacts from Supabase on mount
   useEffect(() => {
     dispatch(fetchEmergencyReportsRequest());
+    dispatch(fetchIceContactsRequest());
   }, [dispatch]);
 
   // Emergency Incident Categories
@@ -524,21 +527,38 @@ export default function EmergencyScreen() {
         </View>
 
         {/* ============================================================ */}
-        {/* SECTION 2: EMERGENCY CONTACT                                 */}
+        {/* SECTION 2: EMERGENCY CONTACT (Synced from ICE Contacts CRUD) */}
         {/* ============================================================ */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>2. Emergency Contact</Text>
-          <EmergencyContact
-            name="Maria Dela Cruz (ICE Contact)"
-            relationship="Parent / Next of Kin"
-            phone="0917-123-4567"
-            availability="Primary In Case of Emergency"
-            icon="👤"
-            onCall={() => handleCallDispatcher('Maria Dela Cruz', '0917-123-4567')}
-            onMessage={() =>
-              Alert.alert('Alert Sent', 'Sent emergency notification to Maria Dela Cruz.')
-            }
-          />
+          {iceContacts.length > 0 ? (
+            iceContacts.map((contact) => (
+              <EmergencyContact
+                key={String(contact.id)}
+                name={contact.is_primary ? `⭐ ${contact.name}` : contact.name}
+                relationship={contact.relationship || 'Family / Guardian'}
+                phone={contact.phone}
+                availability={contact.availability || 'In Case of Emergency (ICE)'}
+                icon="👤"
+                onCall={() => handleCallDispatcher(contact.name, contact.phone)}
+                onMessage={() =>
+                  Alert.alert('Alert Sent', `Sent emergency notification to ${contact.name}.`)
+                }
+              />
+            ))
+          ) : (
+            <EmergencyContact
+              name="Maria Dela Cruz (ICE Contact)"
+              relationship="Parent / Next of Kin"
+              phone="0917-123-4567"
+              availability="Primary In Case of Emergency"
+              icon="👤"
+              onCall={() => handleCallDispatcher('Maria Dela Cruz', '0917-123-4567')}
+              onMessage={() =>
+                Alert.alert('Alert Sent', 'Sent emergency notification to Maria Dela Cruz.')
+              }
+            />
+          )}
           <EmergencyContact
             name="National Emergency Dispatch Desk"
             relationship="Police, Medical & Rescue"
