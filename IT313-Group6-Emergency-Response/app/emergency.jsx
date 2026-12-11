@@ -92,6 +92,9 @@ export default function EmergencyScreen() {
   const [incidentNotes, setIncidentNotes] = useState('');
   const [currentLocation, setCurrentLocation] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [photoUri, setPhotoUri] = useState(null);
+  const [savedEmergencyData, setSavedEmergencyData] = useState(null);
+  const [storageStatusMessage, setStorageStatusMessage] = useState('No saved records yet.');
   const pendingCreateRef = useRef(false);
 
   const isAlertActive = Boolean(activeReport);
@@ -266,15 +269,8 @@ export default function EmergencyScreen() {
   );
 
   // ----------------------------------------------------
-  // Member 3 - Camera & Photo Evidence State
-  // ----------------------------------------------------
-  const [photoUri, setPhotoUri] = useState(null);
-
-  // ----------------------------------------------------
   // Member 4 - Local Emergency Information Storage Handlers
   // ----------------------------------------------------
-  const [savedEmergencyData, setSavedEmergencyData] = useState(null);
-  const [storageStatusMessage, setStorageStatusMessage] = useState('No saved records yet.');
 
   // Load existing saved emergency information on mount
   useEffect(() => {
