@@ -14,6 +14,7 @@ import {
   deleteEmergencyReport,
   fetchEmergencyReports,
   resolveEmergencyReport,
+  updateEmergencyReport,
 } from '../../services/emergencyService';
 import {
   createEmergencyReportFailure,
@@ -28,6 +29,9 @@ import {
   resolveEmergencyReportFailure,
   resolveEmergencyReportRequest,
   resolveEmergencyReportSuccess,
+  updateEmergencyReportFailure,
+  updateEmergencyReportRequest,
+  updateEmergencyReportSuccess,
 } from '../slices/emergencySlice';
 
 function* handleFetchEmergencyReports() {
@@ -51,6 +55,20 @@ function* handleCreateEmergencyReport(action) {
     yield put(
       createEmergencyReportFailure(
         error?.message || 'Failed to create emergency report.'
+      )
+    );
+  }
+}
+
+function* handleUpdateEmergencyReport(action) {
+  try {
+    const { id, updates } = action.payload || {};
+    const updated = yield call(updateEmergencyReport, id, updates);
+    yield put(updateEmergencyReportSuccess(updated));
+  } catch (error) {
+    yield put(
+      updateEmergencyReportFailure(
+        error?.message || 'Failed to update emergency report.'
       )
     );
   }
@@ -85,6 +103,7 @@ function* handleDeleteEmergencyReport(action) {
 export default function* emergencySaga() {
   yield takeLatest(fetchEmergencyReportsRequest.type, handleFetchEmergencyReports);
   yield takeLatest(createEmergencyReportRequest.type, handleCreateEmergencyReport);
+  yield takeLatest(updateEmergencyReportRequest.type, handleUpdateEmergencyReport);
   yield takeLatest(resolveEmergencyReportRequest.type, handleResolveEmergencyReport);
   yield takeLatest(deleteEmergencyReportRequest.type, handleDeleteEmergencyReport);
 }

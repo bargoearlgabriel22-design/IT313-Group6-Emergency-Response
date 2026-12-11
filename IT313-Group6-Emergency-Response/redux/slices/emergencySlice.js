@@ -59,6 +59,28 @@ const emergencySlice = createSlice({
       state.error = action.payload || 'Failed to create emergency report.';
     },
 
+    // Update emergency report details (notes, severity, category)
+    updateEmergencyReportRequest: (state) => {
+      state.submitting = true;
+      state.error = null;
+    },
+    updateEmergencyReportSuccess: (state, action) => {
+      state.submitting = false;
+      const updated = action.payload;
+      if (updated) {
+        state.reports = state.reports.map((report) =>
+          report.id === updated.id ? updated : report
+        );
+        if (state.activeReport?.id === updated.id) {
+          state.activeReport = updated;
+        }
+      }
+    },
+    updateEmergencyReportFailure: (state, action) => {
+      state.submitting = false;
+      state.error = action.payload || 'Failed to update emergency report.';
+    },
+
     // Resolve active emergency report (cancel/deactivate SOS)
     resolveEmergencyReportRequest: (state) => {
       state.submitting = true;
@@ -113,6 +135,9 @@ export const {
   createEmergencyReportRequest,
   createEmergencyReportSuccess,
   createEmergencyReportFailure,
+  updateEmergencyReportRequest,
+  updateEmergencyReportSuccess,
+  updateEmergencyReportFailure,
   resolveEmergencyReportRequest,
   resolveEmergencyReportSuccess,
   resolveEmergencyReportFailure,

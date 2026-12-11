@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import EmergencyContact from './EmergencyContact';
+import { callPhoneNumber, sendEmergencySms } from '../services/communication';
 import {
   addIceContactRequest,
   clearIceContactsError,
@@ -129,17 +130,15 @@ export default function IceContactsManager({
   };
 
   const handleCall = (contact) => {
-    Alert.alert(
-      'Emergency Call',
-      `Calling ${contact.name} (${contact.phone})...`
-    );
+    callPhoneNumber(contact.name, contact.phone);
   };
 
   const handleAlert = (contact) => {
-    Alert.alert(
-      'Quick ICE Alert Sent',
-      `Emergency alert notification sent to ${contact.name} (${contact.phone}).`
-    );
+    sendEmergencySms(contact.name, contact.phone, {
+      category: 'ICE EMERGENCY',
+      severity: 'CRITICAL',
+      notes: 'I need immediate assistance. Please contact me right away.',
+    });
   };
 
   return (

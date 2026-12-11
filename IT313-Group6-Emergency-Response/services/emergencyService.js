@@ -125,6 +125,36 @@ export async function resolveEmergencyReport(id) {
 }
 
 /**
+ * Update an existing emergency report's notes, severity, or category in Supabase.
+ * @param {string|number} id - Report ID
+ * @param {object} updates - { notes?, severity?, category? }
+ * @returns {Promise<object>} Updated row
+ */
+export async function updateEmergencyReport(id, updates) {
+  if (!id) {
+    throw new Error('Report ID is required to update an emergency report.');
+  }
+
+  const payload = {};
+  if (updates?.notes !== undefined) payload.notes = updates.notes;
+  if (updates?.severity !== undefined) payload.severity = updates.severity;
+  if (updates?.category !== undefined) payload.category = updates.category;
+
+  const { data, error } = await supabase
+    .from(TABLE_NAME)
+    .update(payload)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) {
+    throw new Error(error.message || 'Failed to update emergency report.');
+  }
+
+  return data;
+}
+
+/**
  * Delete an emergency report by ID.
  * @param {string|number} id - Report ID
  * @returns {Promise<string|number>} Deleted report ID
@@ -149,6 +179,7 @@ export async function deleteEmergencyReport(id) {
 export default {
   fetchEmergencyReports,
   createEmergencyReport,
+  updateEmergencyReport,
   resolveEmergencyReport,
   deleteEmergencyReport,
 };

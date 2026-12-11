@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -23,8 +24,10 @@ import {
   deleteEmergencyReportRequest,
   fetchEmergencyReportsRequest,
   resolveEmergencyReportRequest,
+  updateEmergencyReportRequest,
 } from '../redux/slices/emergencySlice';
 import { fetchIceContactsRequest } from '../redux/slices/iceContactsSlice';
+import { callPhoneNumber, sendEmergencySms } from '../services/communication';
 
 // ============================================================================
 // REUSABLE COMPONENTS (MEMBER 1)
@@ -87,6 +90,9 @@ export default function EmergencyScreen() {
   const [selectedCategory, setSelectedCategory] = useState('MEDICAL');
   const [severityLevel, setSeverityLevel] = useState('CRITICAL'); // 'MODERATE' | 'HIGH' | 'CRITICAL'
   const [incidentNotes, setIncidentNotes] = useState('');
+  const [currentLocation, setCurrentLocation] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const pendingCreateRef = useRef(false);
 
   const isAlertActive = Boolean(activeReport);
   const activeAlertTimestamp = activeReport?.created_at
@@ -112,19 +118,40 @@ export default function EmergencyScreen() {
   // UI Event Handlers (Presentation Triggers)
   // ----------------------------------------------------
   const handleBroadcastSOS = () => {
+    pendingCreateRef.current = true;
     dispatch(
       createEmergencyReportRequest({
         category: selectedCategory,
         severity: severityLevel,
         notes: incidentNotes || null,
         photo_uri: photoUri || null,
+        latitude: currentLocation?.latitude ?? null,
+        longitude: currentLocation?.longitude ?? null,
       })
     );
 
     Alert.alert(
       '🚨 Sending Emergency Report',
-      `Category: ${selectedCategory}\nSeverity: ${severityLevel}\nPhoto Evidence: ${photoUri ? 'Attached ✓' : 'None'}\n\nSaving report to Supabase Incident History...`
+      `Category: ${selectedCategory}\nSeverity: ${severityLevel}\nGPS Location: ${currentLocation?.latitude != null ? `${currentLocation.latitude.toFixed(4)}, ${currentLocation.longitude.toFixed(4)} ✓` : 'Unavailable'}\nPhoto Evidence: ${photoUri ? 'Attached ✓' : 'None'}\n\nSaving report to Supabase Incident History...`
     );
+  };
+
+  // Auto-clear form notes & photo after a successful Supabase SOS broadcast
+  useEffect(() => {
+    if (pendingCreateRef.current && !submitting) {
+      pendingCreateRef.current = false;
+      if (!error) {
+        setIncidentNotes('');
+        setPhotoUri(null);
+      }
+    }
+  }, [submitting, error]);
+
+  const handlePullRefresh = () => {
+    setRefreshing(true);
+    dispatch(fetchEmergencyReportsRequest());
+    dispatch(fetchIceContactsRequest());
+    setTimeout(() => setRefreshing(false), 600);
   };
 
   const handleQuickCapturePhoto = async () => {
@@ -167,13 +194,31 @@ export default function EmergencyScreen() {
   };
 
   const handleCallDispatcher = (contactName, phone) => {
-    Alert.alert('Emergency Call', `Initiating call to ${contactName} (${phone}).`);
+    callPhoneNumber(contactName, phone);
+  };
+
+  const handleAlertContact = (contactName, phone) => {
+    sendEmergencySms(contactName, phone, {
+      category: selectedCategory,
+      severity: severityLevel,
+      notes: incidentNotes || 'Emergency assistance needed right away!',
+      latitude: currentLocation?.latitude ?? null,
+      longitude: currentLocation?.longitude ?? null,
+      address: currentLocation?.address ?? null,
+    });
   };
 
   // Memoized callbacks for IncidentHistoryCard (prevents unnecessary re-fetch loops)
   const handleRefreshHistory = useCallback(() => {
     dispatch(fetchEmergencyReportsRequest());
   }, [dispatch]);
+
+  const handleUpdateHistory = useCallback(
+    (id, updates) => {
+      dispatch(updateEmergencyReportRequest({ id, updates }));
+    },
+    [dispatch]
+  );
 
   const handleResolveHistory = useCallback(
     (id) => {
@@ -187,6 +232,37 @@ export default function EmergencyScreen() {
       dispatch(deleteEmergencyReportRequest(id));
     },
     [dispatch]
+  );
+
+  const handleImpactDetected = useCallback(
+    (reading) => {
+      const mag = reading?.magnitude ? Number(reading.magnitude).toFixed(2) : '2.8+';
+      Alert.alert(
+        '⚠️ High Impact / Fall Detected!',
+        `Accelerometer detected sudden high impact (${mag}G).\n\nWould you like to broadcast an Emergency SOS report to Supabase now?`,
+        [
+          { text: 'I Am Safe', style: 'cancel' },
+          {
+            text: 'Broadcast SOS Now',
+            style: 'destructive',
+            onPress: () => {
+              pendingCreateRef.current = true;
+              dispatch(
+                createEmergencyReportRequest({
+                  category: 'ACCIDENT',
+                  severity: 'CRITICAL',
+                  notes: `Auto-triggered from accelerometer high impact (${mag}G).`,
+                  photo_uri: photoUri || null,
+                  latitude: currentLocation?.latitude ?? null,
+                  longitude: currentLocation?.longitude ?? null,
+                })
+              );
+            },
+          },
+        ]
+      );
+    },
+    [dispatch, photoUri, currentLocation]
   );
 
   // ----------------------------------------------------
@@ -282,6 +358,13 @@ export default function EmergencyScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || loading}
+            onRefresh={handlePullRefresh}
+            colors={['#DC2626']}
+          />
+        }
       >
         {/* Top Header & Emergency Identifier */}
         <View style={styles.header}>
@@ -541,9 +624,7 @@ export default function EmergencyScreen() {
                 availability={contact.availability || 'In Case of Emergency (ICE)'}
                 icon="👤"
                 onCall={() => handleCallDispatcher(contact.name, contact.phone)}
-                onMessage={() =>
-                  Alert.alert('Alert Sent', `Sent emergency notification to ${contact.name}.`)
-                }
+                onMessage={() => handleAlertContact(contact.name, contact.phone)}
               />
             ))
           ) : (
@@ -554,9 +635,7 @@ export default function EmergencyScreen() {
               availability="Primary In Case of Emergency"
               icon="👤"
               onCall={() => handleCallDispatcher('Maria Dela Cruz', '0917-123-4567')}
-              onMessage={() =>
-                Alert.alert('Alert Sent', 'Sent emergency notification to Maria Dela Cruz.')
-              }
+              onMessage={() => handleAlertContact('Maria Dela Cruz', '0917-123-4567')}
             />
           )}
           <EmergencyContact
@@ -575,7 +654,7 @@ export default function EmergencyScreen() {
         {/* ============================================================ */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>3. Current Location</Text>
-          <LocationCard />
+          <LocationCard onLocationUpdate={(loc) => setCurrentLocation(loc)} />
         </View>
 
         {/* ============================================================ */}
@@ -631,7 +710,7 @@ export default function EmergencyScreen() {
         {/* ============================================================ */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>5. Sensor Information</Text>
-          <SensorDisplay />
+          <SensorDisplay onImpactDetected={handleImpactDetected} />
         </View>
 
         {/* ============================================================ */}
@@ -736,6 +815,7 @@ export default function EmergencyScreen() {
           <IncidentHistoryCard
             title="Supabase Incident History"
             onRefresh={handleRefreshHistory}
+            onUpdate={handleUpdateHistory}
             onResolve={handleResolveHistory}
             onDelete={handleDeleteHistory}
           />

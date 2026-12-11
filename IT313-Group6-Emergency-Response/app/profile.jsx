@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -25,6 +26,7 @@ import {
   fetchProfileRequest,
   saveProfileRequest,
 } from '../redux/slices/profileSlice';
+import { fetchIceContactsRequest } from '../redux/slices/iceContactsSlice';
 
 /**
  * ============================================================================
@@ -45,6 +47,7 @@ export default function ProfileScreen() {
   // Local Controlled Form State
   // ----------------------------------------------------
   const [isEditing, setIsEditing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // User Profile Info
   const [name, setName] = useState('Juan Dela Cruz');
@@ -60,11 +63,19 @@ export default function ProfileScreen() {
   const [relationship, setRelationship] = useState('Parent / Guardian');
 
   // ----------------------------------------------------
-  // Effect #1: Fetch profile from Supabase on mount
+  // Effect #1: Fetch profile & ICE contacts from Supabase on mount
   // ----------------------------------------------------
   useEffect(() => {
     dispatch(fetchProfileRequest());
+    dispatch(fetchIceContactsRequest());
   }, [dispatch]);
+
+  const handlePullRefresh = () => {
+    setRefreshing(true);
+    dispatch(fetchProfileRequest());
+    dispatch(fetchIceContactsRequest());
+    setTimeout(() => setRefreshing(false), 600);
+  };
 
   // ----------------------------------------------------
   // Effect #2: Populate controlled form fields when Supabase data loads
@@ -158,6 +169,13 @@ export default function ProfileScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || loading}
+            onRefresh={handlePullRefresh}
+            colors={['#DC2626']}
+          />
+        }
       >
         {/* Profile Header */}
         <View style={styles.header}>
@@ -326,72 +344,7 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* ============================================================ */}
-        {/* EMERGENCY CONTACT INFORMATION (ICE) SECTION                   */}
-        {/* ============================================================ */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Emergency Contact Information (ICE)</Text>
-          <View style={styles.card}>
-            {/* Contact Name */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Emergency Contact Name</Text>
-              {isEditing ? (
-                <TextInput
-                  style={styles.input}
-                  value={contactName}
-                  onChangeText={setContactName}
-                  placeholder="Enter ICE contact name"
-                />
-              ) : (
-                <Text style={styles.fieldValue}>{contactName}</Text>
-              )}
-            </View>
-
-            <View style={styles.divider} />
-
-            {/* Phone Number */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Emergency Phone Number</Text>
-              {isEditing ? (
-                <TextInput
-                  style={styles.input}
-                  value={contactPhone}
-                  onChangeText={setContactPhone}
-                  placeholder="Enter emergency phone number"
-                  keyboardType="phone-pad"
-                />
-              ) : (
-                <Text style={[styles.fieldValue, styles.phoneHighlight]}>
-                  {contactPhone}
-                </Text>
-              )}
-            </View>
-
-            <View style={styles.divider} />
-
-            {/* Relationship */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Relationship</Text>
-              {isEditing ? (
-                <TextInput
-                  style={styles.input}
-                  value={relationship}
-                  onChangeText={setRelationship}
-                  placeholder="Enter relationship"
-                />
-              ) : (
-                <Text style={styles.fieldValue}>{relationship}</Text>
-              )}
-            </View>
-          </View>
-        </View>
-
-        {/* ICE Contacts Full CRUD Directory (Synced with Dashboard & Emergency) */}
-        <View style={styles.section}>
-          <IceContactsManager title="ICE Contacts Directory (CRUD)" />
-        </View>
-
-        {/* Edit / Save Action Button */}
+        {/* Edit / Save Profile Action Button */}
         <View style={styles.actionSection}>
           <EmergencyButton
             title={
@@ -405,8 +358,8 @@ export default function ProfileScreen() {
               saving
                 ? 'Syncing modifications to Supabase...'
                 : isEditing
-                  ? 'Save modifications to Supabase via Redux-Saga'
-                  : 'Tap to edit personal and emergency contact information'
+                  ? 'Save user identity modifications to Supabase via Redux-Saga'
+                  : 'Tap to edit personal identity information'
             }
             variant={isEditing ? 'success' : 'secondary'}
             icon={saving ? '⏳' : isEditing ? '💾' : '✏️'}
@@ -414,6 +367,11 @@ export default function ProfileScreen() {
             disabled={loading || saving}
             onPress={handleToggleEdit}
           />
+        </View>
+
+        {/* ICE Contacts Full CRUD Directory (Synced with Dashboard & Emergency) */}
+        <View style={styles.section}>
+          <IceContactsManager title="Emergency Contacts (ICE — Full CRUD)" />
         </View>
 
         {/* Supabase Persistence Note Card */}

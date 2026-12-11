@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -52,6 +52,7 @@ export default function SensorDisplay({
   errorMessage = null,
   autoSubscribe = true,
   onToggleMonitoring = null,
+  onImpactDetected = null,
 }) {
   // --------------------------------------------------------------------------
   // Internal State (used when props are not externally driven)
@@ -63,6 +64,16 @@ export default function SensorDisplay({
   const [internalStatus, setInternalStatus] = useState('Standby');
   const [isImpact, setIsImpact] = useState(false);
   const [isMonitoring, setIsMonitoring] = useState(true);
+  const lastImpactNotifiedRef = useRef(0);
+
+  const notifyImpactIfNeeded = (reading) => {
+    if (typeof onImpactDetected !== 'function') return;
+    const now = Date.now();
+    if (now - lastImpactNotifiedRef.current > 15000) {
+      lastImpactNotifiedRef.current = now;
+      onImpactDetected(reading);
+    }
+  };
 
   // Sync state if controlled props change
   useEffect(() => {
@@ -113,6 +124,9 @@ export default function SensorDisplay({
           setInternalValue(data.formattedValue);
           setInternalStatus(data.status);
           setIsImpact(data.isImpact);
+          if (data.isImpact) {
+            notifyImpactIfNeeded(data);
+          }
         },
         (err) => {
           if (!isMounted) return;
@@ -166,6 +180,9 @@ export default function SensorDisplay({
     setInternalValue(formatSensorValue({ ...sample, magnitude }));
     setInternalStatus(status);
     setIsImpact(impactFlag);
+    if (impactFlag && typeof onImpactDetected === 'function') {
+      onImpactDetected({ ...sample, magnitude, status, simulated: true });
+    }
   };
 
   return (

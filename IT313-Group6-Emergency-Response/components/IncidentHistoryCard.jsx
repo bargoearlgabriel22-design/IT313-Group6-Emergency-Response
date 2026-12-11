@@ -25,10 +25,12 @@ import {
   Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useSelector } from 'react-redux';
+import { openInGoogleMaps } from '../services/communication';
 
 const FILTER_OPTIONS = ['ALL', 'ACTIVE', 'RESOLVED'];
 const EMPTY_REPORTS = [];
@@ -97,6 +99,7 @@ function formatTimestamp(report) {
 
 export default function IncidentHistoryCard({
   onRefresh,
+  onUpdate,
   onResolve,
   onDelete,
   title = 'Incident History',
@@ -110,8 +113,12 @@ export default function IncidentHistoryCard({
   const error = emergencyState?.error || null;
 
   const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'RESOLVED'
+  const [searchQuery, setSearchQuery] = useState('');
   const [previewPhotoUri, setPreviewPhotoUri] = useState(null);
   const [brokenImages, setBrokenImages] = useState({});
+  const [editingReportId, setEditingReportId] = useState(null);
+  const [editNotes, setEditNotes] = useState('');
+  const [editSeverity, setEditSeverity] = useState('HIGH');
 
   // Trigger optional refresh callback on mount
   useEffect(() => {
@@ -138,9 +145,16 @@ export default function IncidentHistoryCard({
   }, [reports]);
 
   const filteredReports = useMemo(() => {
-    if (statusFilter === 'ALL') return reports;
-    return reports.filter((item) => normalizeStatus(item?.status) === statusFilter);
-  }, [reports, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return reports.filter((item) => {
+      const matchesStatus =
+        statusFilter === 'ALL' || normalizeStatus(item?.status) === statusFilter;
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      const haystack = `${item?.category || ''} ${item?.severity || ''} ${item?.notes || ''} ${item?.status || ''}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [reports, statusFilter, searchQuery]);
 
   const handleRefreshPress = () => {
     if (typeof onRefresh === 'function') {
@@ -152,6 +166,28 @@ export default function IncidentHistoryCard({
     if (typeof onResolve === 'function' && id !== undefined && id !== null) {
       onResolve(id);
     }
+  };
+
+  const handleStartEdit = (report) => {
+    setEditingReportId(report.id);
+    setEditNotes(report.notes || '');
+    setEditSeverity(String(report.severity || 'HIGH').toUpperCase());
+  };
+
+  const handleCancelEdit = () => {
+    setEditingReportId(null);
+    setEditNotes('');
+    setEditSeverity('HIGH');
+  };
+
+  const handleSaveEdit = () => {
+    if (typeof onUpdate === 'function' && editingReportId !== null) {
+      onUpdate(editingReportId, {
+        notes: editNotes.trim() || null,
+        severity: editSeverity,
+      });
+    }
+    handleCancelEdit();
   };
 
   const handleDeletePress = (id) => {
@@ -242,6 +278,25 @@ export default function IncidentHistoryCard({
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      {/* Keyword Search Bar */}
+      <View style={styles.searchRow}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="🔍 Search reports by category, notes, or severity..."
+          placeholderTextColor="#94A3B8"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        {searchQuery ? (
+          <TouchableOpacity
+            style={styles.searchClearBtn}
+            onPress={() => setSearchQuery('')}
+          >
+            <Text style={styles.searchClearText}>✕</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Error Banner */}
@@ -348,14 +403,70 @@ export default function IncidentHistoryCard({
                   <Text style={styles.timestampText}>🕒 {timestamp}</Text>
                 </View>
 
-                {/* Incident Notes */}
-                <Text style={styles.notesText}>{notes}</Text>
+                {/* Incident Notes or Inline Edit Form */}
+                {editingReportId === report?.id ? (
+                  <View style={styles.inlineEditBox}>
+                    <Text style={styles.inlineEditLabel}>Edit Severity:</Text>
+                    <View style={styles.editSeverityRow}>
+                      {['MODERATE', 'HIGH', 'CRITICAL'].map((lvl) => (
+                        <TouchableOpacity
+                          key={lvl}
+                          style={[
+                            styles.editSeverityChip,
+                            editSeverity === lvl && styles.editSeverityChipActive,
+                          ]}
+                          onPress={() => setEditSeverity(lvl)}
+                        >
+                          <Text
+                            style={[
+                              styles.editSeverityText,
+                              editSeverity === lvl && styles.editSeverityTextActive,
+                            ]}
+                          >
+                            {lvl}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <Text style={styles.inlineEditLabel}>Edit Incident Notes:</Text>
+                    <TextInput
+                      style={styles.inlineEditInput}
+                      value={editNotes}
+                      onChangeText={setEditNotes}
+                      multiline
+                      placeholder="Update incident details..."
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <View style={styles.inlineEditActions}>
+                      <TouchableOpacity
+                        style={styles.inlineCancelBtn}
+                        onPress={handleCancelEdit}
+                      >
+                        <Text style={styles.inlineCancelText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.inlineSaveBtn}
+                        onPress={handleSaveEdit}
+                      >
+                        <Text style={styles.inlineSaveText}>💾 Save Changes</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={styles.notesText}>{notes}</Text>
+                )}
 
-                {/* Optional Coordinates Display */}
+                {/* Optional Coordinates Display — Clickable Google Maps Link */}
                 {report?.latitude != null && report?.longitude != null ? (
-                  <Text style={styles.coordsText}>
-                    📍 {Number(report.latitude).toFixed(4)}, {Number(report.longitude).toFixed(4)}
-                  </Text>
+                  <TouchableOpacity
+                    style={styles.coordsLink}
+                    onPress={() => openInGoogleMaps(report.latitude, report.longitude)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.coordsText}>
+                      📍 {Number(report.latitude).toFixed(5)}, {Number(report.longitude).toFixed(5)} • Open in Google Maps 🗺️
+                    </Text>
+                  </TouchableOpacity>
                 ) : null}
 
                 {/* Attached Photo Evidence Preview (Supabase photo_uri) */}
@@ -396,6 +507,16 @@ export default function IncidentHistoryCard({
 
                 {/* Action Buttons */}
                 <View style={styles.actionRow}>
+                  {typeof onUpdate === 'function' ? (
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.editBtn]}
+                      onPress={() => handleStartEdit(report)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={styles.editBtnText}>✏️ Edit</Text>
+                    </TouchableOpacity>
+                  ) : null}
+
                   {!isResolved ? (
                     <TouchableOpacity
                       style={[
@@ -828,5 +949,127 @@ const styles = StyleSheet.create({
     height: 380,
     borderRadius: 10,
     backgroundColor: '#1E293B',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+    gap: 6,
+  },
+  searchInput: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#0F172A',
+  },
+  searchClearBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  searchClearText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  coordsLink: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  editBtn: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  editBtnText: {
+    color: '#1D4ED8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  inlineEditBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+    marginBottom: 8,
+  },
+  inlineEditLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 4,
+  },
+  editSeverityRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+  },
+  editSeverityChip: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  editSeverityChipActive: {
+    backgroundColor: '#DC2626',
+  },
+  editSeverityText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  editSeverityTextActive: {
+    color: '#FFFFFF',
+  },
+  inlineEditInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    padding: 8,
+    fontSize: 12,
+    color: '#0F172A',
+    minHeight: 54,
+    textAlignVertical: 'top',
+    marginBottom: 8,
+  },
+  inlineEditActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inlineCancelBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
+  inlineCancelText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  inlineSaveBtn: {
+    flex: 1,
+    backgroundColor: '#16A34A',
+    paddingVertical: 7,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  inlineSaveText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
 });

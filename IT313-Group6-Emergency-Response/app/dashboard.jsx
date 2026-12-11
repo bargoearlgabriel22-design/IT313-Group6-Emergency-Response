@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -33,6 +34,9 @@ import {
   updateHotlineRequest,
 } from '../redux/slices/hotlinesSlice';
 import { fetchProfileRequest } from '../redux/slices/profileSlice';
+import { fetchEmergencyReportsRequest } from '../redux/slices/emergencySlice';
+import { fetchIceContactsRequest } from '../redux/slices/iceContactsSlice';
+import { callPhoneNumber, sendEmergencySms } from '../services/communication';
 
 /**
  * ============================================================================
@@ -64,11 +68,20 @@ export default function DashboardScreen() {
     adding,
     error,
   } = useSelector((state) => state.hotlines);
+  const activeSosReport = useSelector((state) => state.emergency?.activeReport);
+
+  // Auto-sync Dashboard status whenever an SOS broadcast is active on Emergency screen
+  const effectiveStatus = activeSosReport ? 'EMERGENCY' : currentStatus;
+  const effectiveReadinessLabel = activeSosReport
+    ? `Active SOS: ${activeSosReport.category} (${activeSosReport.severity}) — Tap to manage`
+    : readinessLabel;
 
   // ----------------------------------------------------
   // Local Component State (useState)
   // ----------------------------------------------------
   const [activeCategory, setActiveCategory] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingHotlineId, setEditingHotlineId] = useState(null);
   const [newName, setNewName] = useState('');
@@ -77,17 +90,32 @@ export default function DashboardScreen() {
   const [newCategory, setNewCategory] = useState('POLICE');
 
   // ----------------------------------------------------
-  // Side Effect (useEffect) — Fetch Hotlines & Profile from Supabase on Mount
+  // Side Effect (useEffect) — Fetch Hotlines, Profile & Active SOS on Mount
   // ----------------------------------------------------
   useEffect(() => {
     dispatch(fetchHotlinesRequest());
     dispatch(fetchProfileRequest());
+    dispatch(fetchEmergencyReportsRequest());
   }, [dispatch]);
 
-  // Filter hotlines by local `activeCategory` state
+  const handlePullRefresh = () => {
+    setRefreshing(true);
+    dispatch(fetchHotlinesRequest());
+    dispatch(fetchProfileRequest());
+    dispatch(fetchIceContactsRequest());
+    dispatch(fetchEmergencyReportsRequest());
+    setTimeout(() => setRefreshing(false), 600);
+  };
+
+  // Filter hotlines by local `activeCategory` and `searchQuery` state
   const filteredHotlines = hotlines.filter((item) => {
-    if (activeCategory === 'ALL') return true;
-    return item.category === activeCategory;
+    const matchesCategory =
+      activeCategory === 'ALL' || item.category === activeCategory;
+    if (!matchesCategory) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = `${item.name || ''} ${item.role || ''} ${item.phone || ''} ${item.category || ''}`.toLowerCase();
+    return haystack.includes(q);
   });
 
   // ----------------------------------------------------
@@ -102,6 +130,10 @@ export default function DashboardScreen() {
   };
 
   const handleStatusToggle = () => {
+    if (activeSosReport) {
+      handleNavigateToEmergency();
+      return;
+    }
     if (currentStatus === 'SAFE') {
       dispatch(setCommunityStatus('STANDBY'));
       Alert.alert('Status Updated', 'Community readiness set to STANDBY.');
@@ -194,17 +226,17 @@ export default function DashboardScreen() {
   };
 
   const handleCallAction = (name, phone) => {
-    Alert.alert(
-      'Emergency Call',
-      `Connecting to ${name} (${phone})...\n(Native phone dialer integration).`
-    );
+    callPhoneNumber(name, phone);
   };
 
-  const handleAlertAction = (name) => {
-    Alert.alert(
-      'Quick Alert Sent',
-      `Emergency notification broadcasted to ${name}.`
-    );
+  const handleAlertAction = (name, phone) => {
+    sendEmergencySms(name, phone, {
+      category: activeSosReport?.category || 'EMERGENCY',
+      severity: activeSosReport?.severity || 'CRITICAL',
+      notes: activeSosReport?.notes || 'Requesting immediate emergency response.',
+      latitude: activeSosReport?.latitude ?? null,
+      longitude: activeSosReport?.longitude ?? null,
+    });
   };
 
   return (
@@ -213,6 +245,13 @@ export default function DashboardScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || loading}
+            onRefresh={handlePullRefresh}
+            colors={['#DC2626']}
+          />
+        }
       >
         {/* App Title & Community Greeting */}
         <View style={styles.header}>
@@ -223,15 +262,15 @@ export default function DashboardScreen() {
           <View
             style={[
               styles.statusPill,
-              currentStatus === 'SAFE' && styles.pillSafe,
-              currentStatus === 'STANDBY' && styles.pillStandby,
-              currentStatus === 'EMERGENCY' && styles.pillDanger,
+              effectiveStatus === 'SAFE' && styles.pillSafe,
+              effectiveStatus === 'STANDBY' && styles.pillStandby,
+              effectiveStatus === 'EMERGENCY' && styles.pillDanger,
             ]}
           >
             <Text style={styles.statusPillText}>
-              {currentStatus === 'SAFE' && '🟢 SAFE'}
-              {currentStatus === 'STANDBY' && '🟡 STANDBY'}
-              {currentStatus === 'EMERGENCY' && '🔴 EMERGENCY'}
+              {effectiveStatus === 'SAFE' && '🟢 SAFE'}
+              {effectiveStatus === 'STANDBY' && '🟡 STANDBY'}
+              {effectiveStatus === 'EMERGENCY' && '🔴 EMERGENCY'}
             </Text>
           </View>
         </View>
@@ -256,17 +295,17 @@ export default function DashboardScreen() {
           <Text style={styles.sectionTitle}>Current Emergency Status</Text>
           <StatusCard
             title="Community Status"
-            value={currentStatus}
+            value={effectiveStatus}
             statusType={
-              currentStatus === 'SAFE'
+              effectiveStatus === 'SAFE'
                 ? 'safe'
-                : currentStatus === 'STANDBY'
+                : effectiveStatus === 'STANDBY'
                 ? 'warning'
                 : 'danger'
             }
             icon="🛡️"
-            badge="TAP TO CYCLE STATUS"
-            description={readinessLabel}
+            badge={activeSosReport ? 'LIVE SOS SYNCED' : 'TAP TO CYCLE STATUS'}
+            description={effectiveReadinessLabel}
             onPress={handleStatusToggle}
           />
         </View>
@@ -426,6 +465,25 @@ export default function DashboardScreen() {
             ))}
           </View>
 
+          {/* Keyword Search Bar for Hotlines */}
+          <View style={styles.searchRow}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="🔍 Search hotlines by name, role, or number..."
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery ? (
+              <TouchableOpacity
+                style={styles.searchClearBtn}
+                onPress={() => setSearchQuery('')}
+              >
+                <Text style={styles.searchClearText}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
           {loading && hotlines.length === 0 ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="small" color="#DC2626" />
@@ -445,7 +503,7 @@ export default function DashboardScreen() {
                 availability={contact.availability}
                 icon={contact.icon || '🚨'}
                 onCall={() => handleCallAction(contact.name, contact.phone)}
-                onMessage={() => handleAlertAction(contact.name)}
+                onMessage={() => handleAlertAction(contact.name, contact.phone)}
                 onEdit={() => handleOpenEditHotline(contact)}
                 onDelete={() => handleDeleteHotline(contact)}
               />
@@ -709,6 +767,34 @@ const styles = StyleSheet.create({
   },
   activeFilterTabText: {
     color: '#FFFFFF',
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  searchInput: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#0F172A',
+  },
+  searchClearBtn: {
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  searchClearText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
   },
   loadingBox: {
     flexDirection: 'row',
